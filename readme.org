@@ -1,14 +1,47 @@
 #+title: org-quickblog
 #+author: Matt
 
-#+HTML: <img src="assets/logo.png" align="right">
+#+HTML: <img src="assets/logo.png" align="right" width="150">
 
 
-** Installation
+* Installation
 #+begin_src elisp
   (use-package org-quickblog
     :straight (:host github
                :repo "darkbuffalo/org-quickblog")
     :custom
-    (org-quickblog ))
+    (org-quickblog-base-directory "~/mon-blog/")
+    (org-quickblog-publish-directory "~/mon-blog-public/")
+    (org-quickblog-url "your root url")
+    (org-quickblog-title "Your blog title")
+    (org-quickblog-description "Your blog description")
+    (org-quickblog-author "Your Name or Pseudo")
+    (org-quickblog-github-url "your-github-url")
+    (org-quickblog-mastodon-url "your-mastodon-url"))
 #+end_src
+
+
+#+BEGIN: github-commits :user DarkBuffalo :repo org-quickblog :n 5
+* Latest commits
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/b3aec79][b3aec79]] - init
+
+#+END:
+
+
+
+# Local Variables:
+# eval: (defun org-dblock-write:github-commits (params)
+#         (let* ((user (or (plist-get params :user) "TON-UTILISATEUR"))
+#                (repo (or (plist-get params :repo) "TON-DEPOT"))
+#                (num (or (plist-get params :n) 5))
+#                (url (format "https://api.github.com/repos/%s/%s/commits?per_page=%d" user repo num))
+#                (json (with-temp-buffer
+#                        (url-insert-file-contents url)
+#                        (json-parse-buffer :array-type 'list))))
+#           (insert "* Latest commits\n")
+#           (dolist (commit json)
+#             (let ((sha (substring (gethash "sha" commit) 0 7))
+#                   (message (gethash "message" (gethash "commit" commit))))
+#               (insert (format "- [[https://github.com/%s/%s/commit/%s][%s]] - %s\n"
+#                               user repo sha sha message))))))
+# End:

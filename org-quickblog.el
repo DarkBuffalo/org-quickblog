@@ -76,11 +76,6 @@
   :type 'string
   :group 'org-quickblog)
 
-(defcustom org-quickblog-author "Votre Nom"
-  "Auteur par défaut."
-  :type 'string
-  :group 'org-quickblog)
-
 (defvar templated-html-site-url org-quickblog-url)
 
 ;; ========================================
@@ -89,179 +84,23 @@
 
 (defun org-quickblog-create-template-header ()
   "Crée le footer."
-  "<footer class=\"site-footer\">
-        <div class=\"container\">
-            <p>&copy; {{format-time-string \"%Y\" date}} {{author}} - Généré avec <a href=\"https://www.gnu.org/software/emacs/\">Emacs</a> et <a href=\"https://orgmode.org/\">Org-mode</a></p>
-            <p>Dernière mise à jour: {{format-time-string \"%d/%m/%Y\" date}}</p>
-        </div>
-    </footer>")
+  "")
 
 (defun org-quickblog-create-template-footer ()
   "Crée le footer."
-  "<footer class=\"site-footer\">
-        <div class=\"container\">
-            <p>&copy; {{format-time-string \"%Y\" date}} {{author}} - Généré avec <a href=\"https://www.gnu.org/software/emacs/\">Emacs</a> et <a href=\"https://orgmode.org/\">Org-mode</a></p>
-            <p>Dernière mise à jour: {{format-time-string \"%d/%m/%Y\" date}}</p>
-        </div>
-    </footer>")
+  "")
 
 (defun org-quickblog-create-template-base ()
   "Crée le template HTML de base."
-  "<!DOCTYPE html>
-<html lang=\"fr\">
-<head>
-    <meta charset=\"utf-8\">
-    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
-    <meta name=\"generator\" content=\"Emacs Org-mode with org-thtml\">
-    <title>{{title}} - {{blog-title}}</title>
-    <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/style.css\">
-    <link rel=\"alternate\" type=\"application/rss+xml\" title=\"RSS\" href=\"/rss.xml\">
-    {{head}}
-</head>
-<body>
-    <header class=\"site-header\">
-        <nav class=\"navbar\">
-            <div class=\"container\">
-                <a href=\"/\" class=\"site-title\">{{blog-title}}</a>
-                <button class=\"menu-toggle\" aria-label=\"Menu\">☰</button>
-                <ul class=\"nav-menu\">
-                    <li><a href=\"/\">Accueil</a></li>
-                    <li><a href=\"/archive.html\">Archives</a></li>
-                    <li><a href=\"/tags.html\">Tags</a></li>
-                    <li><a href=\"/about.html\">À propos</a></li>
-                    <li><a href=\"/rss.xml\">RSS</a></li>
-                </ul>
-            </div>
-        </nav>
-    </header>
-
-    <main class=\"container\">
-        {{content}}
-    </main>
-
-    {{:include footer.html}}
-    {{scripts}}
-</body>
-</html>")
+  "")
 
 (defun org-quickblog-create-template-post ()
   "Crée le template pour les posts."
-  "<!DOCTYPE html>
-<html lang=\"fr\">
-<head>
-    <meta charset=\"utf-8\">
-    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
-    <meta name=\"generator\" content=\"Emacs Org-mode with org-thtml\">
-    <meta name=\"author\" content=\"{{author}}\">
-    <meta name=\"description\" content=\"{{description}}\">
-    <title>{{title}} - {{blog-title}}</title>
-    <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/style.css\">
-    <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/code.css\">
-    <link rel=\"alternate\" type=\"application/rss+xml\" title=\"RSS\" href=\"/rss.xml\">
-</head>
-<body>
-    <header class=\"site-header\">
-        <nav class=\"navbar\">
-            <div class=\"container\">
-                <a href=\"/\" class=\"site-title\">{{blog-title}}</a>
-                <button class=\"menu-toggle\" aria-label=\"Menu\">☰</button>
-                <ul class=\"nav-menu\">
-                    <li><a href=\"/\">Accueil</a></li>
-                    <li><a href=\"/archive.html\">Archives</a></li>
-                    <li><a href=\"/tags.html\">Tags</a></li>
-                    <li><a href=\"/about.html\">À propos</a></li>
-                    <li><a href=\"/rss.xml\">RSS</a></li>
-                </ul>
-            </div>
-        </nav>
-    </header>
-
-    <main class=\"container\">
-        <article class=\"post\">
-            <header class=\"post-header\">
-                <h1 class=\"post-title\">{{title}}</h1>
-                <div class=\"post-meta\">
-                    <time datetime=\"{{date}}\">{{date-formatted}}</time>
-                    <span class=\"author\">par {{author}}</span>
-                    {{tags-html}}
-                </div>
-            </header>
-
-            <div class=\"post-content\">
-                {{content}}
-            </div>
-
-            <footer class=\"post-footer\">
-                <div class=\"post-nav\">
-                    {{prev-post}}
-                    {{next-post}}
-                </div>
-
-                <div class=\"share\">
-                    <h3>Partager</h3>
-                    <a href=\"https://twitter.com/intent/tweet?url={{post-url}}&text={{title}}\" target=\"_blank\">Twitter</a>
-                    <a href=\"https://www.linkedin.com/sharing/share-offsite/?url={{post-url}}\" target=\"_blank\">LinkedIn</a>
-                </div>
-            </footer>
-        </article>
-
-        {{comments}}
-    </main>
-
-    {{:include footer.html}}
-</body>
-</html>")
+  "")
 
 (defun org-quickblog-create-template-index ()
   "Crée le template pour la page d'accueil."
-  "<!DOCTYPE html>
-<html lang=\"fr\">
-<head>
-    <meta charset=\"utf-8\">
-    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
-    <meta name=\"description\" content=\"{{blog-description}}\">
-    <title>{{blog-title}}</title>
-    <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/style.css\">
-    <link rel=\"alternate\" type=\"application/rss+xml\" title=\"RSS\" href=\"/rss.xml\">
-</head>
-<body>
-    <header class=\"site-header hero\">
-        <nav class=\"navbar\">
-            <div class=\"container\">
-                <a href=\"/\" class=\"site-title\">{{blog-title}}</a>
-                <button class=\"menu-toggle\" aria-label=\"Menu\">☰</button>
-                <ul class=\"nav-menu\">
-                    <li><a href=\"/\">Accueil</a></li>
-                    <li><a href=\"/archive.html\">Archives</a></li>
-                    <li><a href=\"/tags.html\">Tags</a></li>
-                    <li><a href=\"/about.html\">À propos</a></li>
-                    <li><a href=\"/rss.xml\">RSS</a></li>
-                </ul>
-            </div>
-        </nav>
-        <div class=\"hero-content\">
-            <h1>{{blog-title}}</h1>
-            <p>{{blog-description}}</p>
-        </div>
-    </header>
-
-    <main class=\"container\">
-        <section class=\"recent-posts\">
-            <h2>Articles récents</h2>
-            {{recent-posts}}
-            <p class=\"more\"><a href=\"/archive.html\">Voir tous les articles →</a></p>
-        </section>
-
-        {{content}}
-    </main>
-
-    <footer class=\"site-footer\">
-        <div class=\"container\">
-            <p>&copy; {{year}} {{author}}</p>
-        </div>
-    </footer>
-</body>
-</html>")
+  "")
 
 ;; ========================================
 ;; Configuration org-publish avec org-thtml
@@ -401,7 +240,7 @@
 
       ;; Exporter vers HTML
       (let* ((org-inhibit-startup t)
-             (org-export-babel-evaluate nil) ; Ne pas évaluer le code
+             (org-export-use-babel nil) ; Ne pas évaluer le code
              (content (org-export-as 'html nil nil t nil)))
 
         ;; Appliquer le template
@@ -788,7 +627,7 @@ J'ai décidé de créer ce blog pour partager mes expériences et découvertes.
 
 - [[https://www.gnu.org/software/emacs/][Emacs]]
 - [[https://orgmode.org/][Org-mode]]
-- [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]]
+
 
 * Code d'exemple
 
@@ -819,11 +658,11 @@ N'hésitez pas à me contacter si vous avez des questions !
                                      (expand-file-name "posts"
                                                       org-quickblog-base-directory))))
     (find-file filepath)
-    (insert (format "#+TITLE: %s
-#+DATE: %s
-#+AUTHOR: %s
-#+DESCRIPTION:
-#+KEYWORDS:
+    (insert (format "#+title: %s
+#+date: %s
+#+author: %s
+#+description:
+#+keywords:
 
 * Introduction
 
