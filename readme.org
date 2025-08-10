@@ -1,0 +1,14 @@
+#+title: org-quickblog
+#+author: Matt
+
+#+HTML: <img src="assets/logo.png" align="right">
+
+
+** Installation
+#+begin_src elisp
+  (use-package org-quickblog
+    :straight (:host github
+               :repo "darkbuffalo/org-quickblog")
+    :custom
+    (org-quickblog ))
+#+end_src
