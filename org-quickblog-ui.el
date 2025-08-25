@@ -128,14 +128,6 @@
 ;; Interface principale
 ;; ========================================
 
-;;;###autoload
-(defun org-quickblog ()
-  "Ouvre l'interface org-quickblog."
-  (interactive)
-  ;(org-quickblog-initialize)
-  (switch-to-buffer (get-buffer-create org-quickblog--buffer-name))
-  (org-quickblog-mode)
-  (org-quickblog-refresh))
 
 (defun org-quickblog-refresh ()
   "Rafraîchit la liste des posts."

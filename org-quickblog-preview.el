@@ -10,7 +10,7 @@
 
 ;;; Code:
 
-(require 'org-quickblog)
+
 (require 'simple-httpd)
 
 ;;;; Preview Configuration

@@ -27,6 +27,8 @@
 (require 'ox-html)
 (require 'org-thtml)
 
+
+
 ;; ========================================
 ;; Configuration
 ;; ========================================
@@ -41,7 +43,7 @@
   :type 'directory
   :group 'org-quickblog)
 
-(defcustom org-quickblog-publish-directory "~/blog-public/"
+(defcustom org-quickblog-publish-directory (expand-file-name "www" org-quickblog-base-directory)
   "Répertoire de publication."
   :type 'directory
   :group 'org-quickblog)
@@ -76,7 +78,50 @@
   :type 'string
   :group 'org-quickblog)
 
+(defcustom org-quickblog-bloglist nil
+  "List of blog configurations for multi-blog support.
+Each entry is an alist with blog-specific settings."
+  :group 'org-quickblog
+  :type '(repeat
+          (alist :key-type symbol
+                 :value-type (choice string integer directory))))
+
 (defvar templated-html-site-url org-quickblog-url)
+
+;;; CONSTANTES
+
+(defconst org-quickblog-version "0.1.0"
+  "Version of org-quickblog.")
+
+;;; MACRO
+
+(defmacro org-quickblog-with-env (&rest body)
+  "Execute BODY with blog environment."
+  `(let ((default-directory ,org-quickblog-base-directory))
+     ,@body))
+
+;;; Core Functions
+
+(defun org-quickblog-version ()
+  "Display org-quickblog version."
+  (interactive)
+  (message "org-quickblog version %s" org-quickblog-version))
+
+(defun org-quickblog-initialize ()
+  "Initialize org-quickblog configuration."
+  (when org-quickblog-bloglist
+    ;; Initialize from first blog if bloglist exists
+    (org-quickblog-set-bloglist org-quickblog-basedir)
+    (org-quickblog-set-bloglist org-quickblog-url)
+    (org-quickblog-set-bloglist org-quickblog-root)
+    (org-quickblog-set-bloglist org-quickblog-sshdomain)
+    (org-quickblog-set-bloglist org-quickblog-postdir)
+    (org-quickblog-set-bloglist org-quickblog-image-directory))
+  ;; Ensure directories exist
+  (org-quickblog-with-env
+    (make-directory (expand-file-name org-quickblog-postdir) t)
+    (make-directory (expand-file-name "www") t)
+    (make-directory (expand-file-name (concat "www/" org-quickblog-image-directory)) t)))
 
 ;; ========================================
 ;; Templates HTML
@@ -193,7 +238,7 @@
             :with-toc nil)
 
 
-          ("blog" :components ( "blog-posts" "blog-index" "blog-pages" "blog-static" "blog-rss")))))
+          ("org-quickblog" :components ( "blog-posts" "blog-index" "blog-pages" "blog-static" "blog-rss")))))
 
 
 ;; ========================================
@@ -702,6 +747,21 @@ N'hésitez pas à me contacter si vous avez des questions !
   (message "org-thtml loaded: %s" (featurep 'org-thtml)))
 
 
+
+
+;; load module
+(require 'org-quickblog-preview)
+(require 'org-quickblog-ui)
+
+
+;;;###autoload
+(defun org-quickblog ()
+  "Ouvre l'interface org-quickblog."
+  (interactive)
+  ;(org-quickblog-initialize)
+  (switch-to-buffer (get-buffer-create org-quickblog--buffer-name))
+  (org-quickblog-mode)
+  (org-quickblog-refresh))
 
 ;; Configuration au chargement
 (org-quickblog-setup-project)

@@ -21,6 +21,14 @@
 #+end_src
 
 
+* Project
+- [ ] comments (https://giscus.app/fr)
+- [ ] template
+- [ ] Preview (httpd)
+- [ ] UI
+- [ ] Multiblog
+
+
 #+BEGIN: github-commits :user DarkBuffalo :repo org-quickblog :n 5
 * Latest commits
 - [[https://github.com/DarkBuffalo/org-quickblog/commit/b3aec79][b3aec79]] - init
