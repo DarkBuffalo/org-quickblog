@@ -1,12 +1,14 @@
 ;;; org-quickblog-ui.el --- Interface utilisateur pour org-quickblog -*- lexical-binding: t; -*-
 
 ;; Author: DarkBuffalo
-;; Version: 0.1.0
+;; Version: 0.3.0
 
 ;;; Commentary:
 ;; Interface utilisateur interactive pour org-quickblog
 
 ;;; Code:
+
+(require 'cl-lib)
 
 ;; ========================================
 ;; Configuration UI
@@ -16,11 +18,6 @@
   "Interface utilisateur pour org-quickblog."
   :group 'org-quickblog
   :prefix "org-quickblog-ui-")
-
-(defcustom org-quickblog-preview-port 8080
-  "Port pour le serveur de preview."
-  :type 'integer
-  :group 'org-quickblog-ui)
 
 (defcustom org-quickblog-sort-method 'date
   "Méthode de tri par défaut."
@@ -62,21 +59,9 @@
     :filter-tag nil)
   "État actuel de l'interface.")
 
-(defvar org-quickblog--preview-process nil
-  "Processus du serveur de preview.")
-
 ;; ========================================
 ;; Macros et fonctions utilitaires
 ;; ========================================
-
-(defmacro org-quickblog-with-env (&rest body)
-  "Execute BODY dans l'environnement du blog."
-  `(let ((default-directory ,org-quickblog-base-directory))
-     ,@body))
-
-(defun org-quickblog-initialize ()
-  "Initialise l'environnement du blog."
-  (org-quickblog-setup-project))
 
 (defun org-quickblog--in-blog-post-p ()
   "Vérifie si le buffer actuel est un post."
@@ -107,8 +92,9 @@
     (define-key map "/" #'org-quickblog-search)
 
     ;; Publication
+    (define-key map "v" #'org-quickblog-preview-post)
     (define-key map "p" #'org-quickblog-preview-start)
-    (define-key map "P" #'org-quickblog-publish)
+    (define-key map "P" #'org-quickblog-publish-site)
     (define-key map "b" #'org-quickblog-build-only)
 
     ;; Navigation
@@ -161,7 +147,7 @@
 
 (defun org-quickblog--get-posts ()
   "Récupère la liste des posts avec métadonnées."
-  (let ((posts-dir (expand-file-name "posts" org-quickblog-base-directory))
+  (let ((posts-dir (org-quickblog--posts-directory))
         posts)
     (when (file-directory-p posts-dir)
       (dolist (file (directory-files posts-dir nil "\\.org$"))
@@ -239,7 +225,7 @@
 (defun org-quickblog-open-post ()
   "Ouvre le post sous le curseur."
   (interactive)
-  (when-let ((file (get-text-property (point) 'org-quickblog-file)))
+  (when-let* ((file (get-text-property (point) 'org-quickblog-file)))
     (find-file (expand-file-name file
                                 (expand-file-name "posts"
                                                org-quickblog-base-directory)))))
@@ -247,7 +233,7 @@
 (defun org-quickblog-delete-post ()
   "Supprime le post sous le curseur."
   (interactive)
-  (when-let ((file (get-text-property (point) 'org-quickblog-file)))
+  (when-let* ((file (get-text-property (point) 'org-quickblog-file)))
     (when (yes-or-no-p (format "Supprimer %s ? " file))
       (delete-file (expand-file-name file
                                     (expand-file-name "posts"
@@ -310,8 +296,7 @@
 (defun org-quickblog-build-only ()
   "Construit le blog sans publier."
   (interactive)
-  (org-quickblog-publish)
-  (message "Blog construit"))
+  (org-quickblog-publish))
 
 (defun org-quickblog-help ()
   "Affiche l'aide."
@@ -333,37 +318,7 @@
 (defun org-quickblog-preview-start ()
   "Démarre le serveur de preview."
   (interactive)
-  (unless (featurep 'simple-httpd)
-    (user-error "simple-httpd n'est pas installé"))
-
-  (require 'simple-httpd)
-
-  ;; Publier d'abord
-  (org-quickblog-publish)
-
-  ;; Configurer et démarrer le serveur
-  (setq httpd-root org-quickblog-publish-directory)
-  (setq httpd-port org-quickblog-preview-port)
-
-  ;; Arrêter le serveur existant
-  (when (process-live-p (get-process "httpd"))
-    (httpd-stop))
-
-  ;; Démarrer le nouveau serveur
-  (httpd-start)
-  (setq org-quickblog--preview-process (get-process "httpd"))
-
-  ;; Ouvrir dans le navigateur
-  (browse-url (format "http://localhost:%d/" org-quickblog-preview-port))
-  (message "Serveur de preview démarré sur http://localhost:%d/"
-          org-quickblog-preview-port))
-
-(defun org-quickblog-preview-stop ()
-  "Arrête le serveur de preview."
-  (interactive)
-  (when (process-live-p (get-process "httpd"))
-    (httpd-stop))
-  (message "Serveur de preview arrêté"))
+  (org-quickblog-preview-server))
 
 (provide 'org-quickblog-ui)
 ;;; org-quickblog-ui.el ends here

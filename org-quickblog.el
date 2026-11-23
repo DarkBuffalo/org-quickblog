@@ -1,8 +1,7 @@
 ;;; org-quickblog.el --- Un générateur de blog statique avec org-publish et org-thtml -*- lexical-binding: t; -*-
-
 ;; Author: DarkBuffalo
 ;; Version: 0.3.0
-;; Package-Requires: ((emacs "27.1") (org "9.3"))
+;; Package-Requires: ((emacs "29") (org "9.6"))
 ;; Keywords: org, blog, publishing, static-site, org-thtml
 
 ;;; Commentary:
@@ -25,7 +24,8 @@
 (require 'org)
 (require 'ox-publish)
 (require 'ox-html)
-(require 'org-thtml)
+(require 'cl-lib)
+(require 'subr-x)
 
 
 
@@ -88,9 +88,11 @@ Each entry is an alist with blog-specific settings."
 
 (defvar templated-html-site-url org-quickblog-url)
 
+(defvar org-quickblog--log-buffer "*Org-Quickblog Log*")
+
 ;;; CONSTANTES
 
-(defconst org-quickblog-version "0.1.0"
+(defconst org-quickblog-version "0.3.0"
   "Version of org-quickblog.")
 
 ;;; MACRO
@@ -100,6 +102,15 @@ Each entry is an alist with blog-specific settings."
   `(let ((default-directory ,org-quickblog-base-directory))
      ,@body))
 
+(defun org-quickblog--posts-directory ()
+  "Return the absolute directory containing blog posts."
+  (expand-file-name "posts" org-quickblog-base-directory))
+
+(defun org-quickblog--require-org-thtml ()
+  "Load org-thtml, with a useful error when it is unavailable."
+  (unless (require 'org-thtml nil t)
+    (user-error "Org-Quickblog requires org-thtml; add it to load-path first")))
+
 ;;; Core Functions
 
 (defun org-quickblog-version ()
@@ -107,45 +118,49 @@ Each entry is an alist with blog-specific settings."
   (interactive)
   (message "org-quickblog version %s" org-quickblog-version))
 
+(defun org-quickblog--validate-config ()
+  "Validate Org-Quickblog configuration.
+Signals a user error if something is misconfigured."
+  (unless (and org-quickblog-base-directory
+               (file-directory-p org-quickblog-base-directory))
+    (user-error "Org-Quickblog: base directory is invalid"))
+
+  (unless (file-directory-p (org-quickblog--posts-directory))
+    (user-error "Org-Quickblog: posts directory is invalid"))
+
+  (unless (and org-quickblog-publish-directory
+               (file-directory-p org-quickblog-publish-directory))
+    (user-error "Org-Quickblog: public directory is not set")))
+
+
 (defun org-quickblog-initialize ()
   "Initialize org-quickblog configuration."
-  (when org-quickblog-bloglist
-    ;; Initialize from first blog if bloglist exists
-    (org-quickblog-set-bloglist org-quickblog-basedir)
-    (org-quickblog-set-bloglist org-quickblog-url)
-    (org-quickblog-set-bloglist org-quickblog-root)
-    (org-quickblog-set-bloglist org-quickblog-sshdomain)
-    (org-quickblog-set-bloglist org-quickblog-postdir)
-    (org-quickblog-set-bloglist org-quickblog-image-directory))
-  ;; Ensure directories exist
-  (org-quickblog-with-env
-    (make-directory (expand-file-name org-quickblog-postdir) t)
-    (make-directory (expand-file-name "www") t)
-    (make-directory (expand-file-name (concat "www/" org-quickblog-image-directory)) t)))
+  (org-quickblog-create-directories)
+  (org-quickblog-setup-project))
 
 ;; ========================================
 ;; Templates HTML
 ;; ========================================
 
 (defun org-quickblog-create-template-header ()
-  "Crée le footer."
-  "")
+  "Create the shared header template."
+  "<header class=\"site-header\"><div class=\"container\"><a class=\"site-title\" href=\"{{root}}index.html\">{{title}}</a></div></header>")
 
 (defun org-quickblog-create-template-footer ()
-  "Crée le footer."
-  "")
+  "Create the shared footer template."
+  "<footer class=\"site-footer\"><div class=\"container\">© {{format-time-string \"%Y\"}} {{site-url}}</div></footer>")
 
 (defun org-quickblog-create-template-base ()
-  "Crée le template HTML de base."
-  "")
+  "Create the page template."
+  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
 
 (defun org-quickblog-create-template-post ()
-  "Crée le template pour les posts."
-  "")
+  "Create the post template."
+  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"post\"><header class=\"post-header\"><h1 class=\"post-title\">{{title}}</h1>{{:if date}}<p class=\"post-meta\">Publié le {{format-time-string \"%d/%m/%Y\" date}}</p>{{:endif}}</header><div class=\"post-content\">{{contents}}</div></article></main>{{:include \"footer.html\"}}</body></html>")
 
 (defun org-quickblog-create-template-index ()
-  "Crée le template pour la page d'accueil."
-  "")
+  "Create the index template."
+  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"css/style.css\"><link rel=\"stylesheet\" href=\"css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
 
 ;; ========================================
 ;; Configuration org-publish avec org-thtml
@@ -153,8 +168,10 @@ Each entry is an alist with blog-specific settings."
 
 (defun org-quickblog-setup-project ()
   "Configure le projet org-publish avec org-thtml."
-  (setq org-publish-project-alist
-        `(("blog-posts"
+  (org-quickblog--require-org-thtml)
+  (setq templated-html-site-url org-quickblog-url)
+  (let ((projects
+         `(("org-quickblog-posts"
            :base-directory ,(expand-file-name "posts" org-quickblog-base-directory)
            :root-directory ,org-quickblog-base-directory
            :recursive t
@@ -183,7 +200,7 @@ Each entry is an alist with blog-specific settings."
            :sitemap-sort-files anti-chronologically
            :sitemap-format-entry org-quickblog-format-sitemap-entry)
 
-          ("blog-index"
+          ("org-quickblog-index"
            :base-directory ,org-quickblog-base-directory
            :root-directory ,org-quickblog-base-directory
            :recursive nil
@@ -196,7 +213,7 @@ Each entry is an alist with blog-specific settings."
                                              org-quickblog-base-directory))
            :publishing-function org-quickblog-publish-to-html)
 
-          ("blog-pages"
+          ("org-quickblog-pages"
            :base-directory ,(expand-file-name "pages" org-quickblog-base-directory)
            :recursive nil
            :base-extension "org"
@@ -214,31 +231,24 @@ Each entry is an alist with blog-specific settings."
            :with-toc nil
            :with-date nil)
 
-          ("blog-static"
+          ("org-quickblog-static"
            :base-directory ,org-quickblog-base-directory
            :publishing-directory ,org-quickblog-publish-directory
            :recursive t
-           :exclude "\\(posts\\|drafts\\|templates\\|public\\).*"
+           :exclude "\\(posts\\|drafts\\|templates\\|www\\).*"
            :base-extension "css\\|js\\|png\\|jpg\\|gif\\|pdf\\|ico\\|woff2\\|ttf"
            :publishing-function org-publish-attachment)
 
-          ,(org-simple-rss-alist
-            "blog-rss"
-            :base-directory (expand-file-name "posts" org-quickblog-base-directory)
-            :root-directory org-quickblog-base-directory
-            :recursive t
-            :base-extension "org"
-            :publishing-directory org-quickblog-publish-directory
-            :exclude "^index\\.org"
-            :rss-filename (concat org-quickblog-publish-directory "rss.xml")
-            :rss-title org-quickblog-title
-            :rss-description org-quickblog-description
-            :rss-root org-quickblog-url
-            :section-numbers nil
-            :with-toc nil)
-
-
-          ("org-quickblog" :components ( "blog-posts" "blog-index" "blog-pages" "blog-static" "blog-rss")))))
+          ("org-quickblog" :components ("org-quickblog-posts" "org-quickblog-index" "org-quickblog-pages" "org-quickblog-static")))))
+    ;; Do not discard unrelated org-publish projects owned by the user.
+    (setq org-publish-project-alist
+          (append projects
+                  (cl-remove-if (lambda (project)
+                                  (member (car project)
+                                          '("org-quickblog-posts" "org-quickblog-index"
+                                            "org-quickblog-pages" "org-quickblog-static"
+                                            "org-quickblog")))
+                                org-publish-project-alist)))))
 
 
 ;; ========================================
@@ -275,44 +285,8 @@ Each entry is an alist with blog-specific settings."
 ;; Fonction de publication personnalisée qui évite le bug "deleted buffer"
 (defun org-quickblog-publish-to-html (plist filename pub-dir)
   "Fonction de publication qui évite le bug deleted buffer."
-  (let ((visiting (find-buffer-visiting filename)))
-    (with-temp-buffer
-      ;; Insérer le contenu du fichier
-      (insert-file-contents filename)
-
-      ;; Définir le mode org
-      (org-mode)
-
-      ;; Exporter vers HTML
-      (let* ((org-inhibit-startup t)
-             (org-export-use-babel nil) ; Ne pas évaluer le code
-             (content (org-export-as 'html nil nil t nil)))
-
-        ;; Appliquer le template
-        (let ((template (plist-get plist :html-template)))
-          (if template
-              (let* ((info (org-combine-plists
-                            `(:title ,(org-get-title)
-                                     :date ,(org-publish-find-date filename plist)
-                                     :author ,(or (org-publish-find-property filename :author plist)
-                                                  org-quickblog-author)
-                                     :content ,content
-                                     :input-file ,filename)
-                            plist))
-                     (html (funcall template content info)))
-
-                ;; Écrire le fichier HTML
-                (let ((output-file (expand-file-name
-                                   (concat (file-name-sans-extension
-                                           (file-name-nondirectory filename))
-                                          ".html")
-                                   pub-dir)))
-                  (with-temp-file output-file
-                    (insert html))
-                  (message "Wrote %s" output-file)))
-
-            ;; Sans template, utiliser la méthode standard
-            (org-publish-org-to 'html filename ".html" plist pub-dir)))))))
+  (let ((org-export-use-babel nil))
+    (org-publish-org-to 'templated-html filename ".html" plist pub-dir)))
 
 
 ;;;###autoload
@@ -630,7 +604,7 @@ Bienvenue sur mon blog créé avec Emacs, Org-mode et org-thtml.
 
 ** Derniers articles
 
-#+INCLUDE: \"sitemap.inc\"
+Les articles publiés apparaîtront dans le dossier =posts/=.
 
 " org-quickblog-title org-quickblog-description)))
 
@@ -697,7 +671,9 @@ N'hésitez pas à me contacter si vous avez des questions !
   "Crée un nouveau post avec TITLE."
   (interactive "sTitre du post: ")
   (let* ((date (format-time-string "%Y-%m-%d"))
-         (slug (downcase (replace-regexp-in-string "[^a-z0-9]+" "-" title)))
+         (slug (downcase (replace-regexp-in-string "[^[:alnum:]]+" "-" title)))
+         (slug (replace-regexp-in-string "\\`-+\\|-+\\'" "" slug))
+         (slug (if (string-empty-p slug) "post" slug))
          (filename (format "%s-%s.org" date slug))
          (filepath (expand-file-name filename
                                      (expand-file-name "posts"
@@ -714,13 +690,44 @@ N'hésitez pas à me contacter si vous avez des questions !
 " title date org-quickblog-author))
     (goto-char (point-max))))
 
-;;;###autoload
+
+(defun org-quickblog--parse-post (file)
+  "Parse an Org blog post FILE and return a plist describing it."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (delay-mode-hooks (org-mode))
+    (let ((title (org-collect-keywords '("TITLE")))
+          (date  (org-collect-keywords '("DATE")))
+          (draft (org-collect-keywords '("DRAFT")))
+          (tags  (org-collect-keywords '("TAGS"))))
+      (list
+       :file file
+       :title (cadr (assoc "TITLE" title))
+       :date  (cadr (assoc "DATE" date))
+       :draft (string= (downcase (or (cadr (assoc "DRAFT" draft)) "")) "t")
+       :tags  (when-let* ((tval (cadr (assoc "TAGS" tags))))
+                (split-string tval ":" t))))))
+
+(defun org-quickblog--posts ()
+  "Return a list of parsed blog posts."
+  (mapcar #'org-quickblog--parse-post
+          (directory-files (org-quickblog--posts-directory) t "\\.org$")))
+
+
 (defun org-quickblog-publish ()
-  "Publie le blog entier."
+  "Build and publish the entire Org-Quickblog site."
   (interactive)
-  (org-quickblog-setup-project)
-  (org-publish "blog" t)
+  (org-quickblog-initialize)
+  (org-quickblog--validate-config)
+  (org-publish-project "org-quickblog" t)
   (message "Blog publié dans %s" org-quickblog-publish-directory))
+
+;;;###autoload
+(defun org-quickblog-publish-site ()
+  "Publish the entire Org-Quickblog site."
+  (interactive)
+  (org-quickblog-publish))
+
 
 ;;;###autoload
 (defun org-quickblog-init ()
@@ -734,6 +741,9 @@ N'hésitez pas à me contacter si vous avez des questions !
   (message "Blog initialisé ! Utilisez M-x org-quickblog-publish pour publier"))
 
 
+
+
+
 ;; ========================================
 ;; Debug helper
 ;; ========================================
@@ -745,6 +755,17 @@ N'hésitez pas à me contacter si vous avez des questions !
   (message "Publish dir: %s" org-quickblog-publish-directory)
   (message "Templates dir: %s" (expand-file-name "templates" org-quickblog-base-directory))
   (message "org-thtml loaded: %s" (featurep 'org-thtml)))
+
+
+
+(defun org-quickblog--log (fmt &rest args)
+  (with-current-buffer (get-buffer-create org-quickblog--log-buffer)
+    (goto-char (point-max))
+    (insert (apply #'format (concat fmt "\n") args))))
+
+
+
+
 
 
 
@@ -762,9 +783,6 @@ N'hésitez pas à me contacter si vous avez des questions !
   (switch-to-buffer (get-buffer-create org-quickblog--buffer-name))
   (org-quickblog-mode)
   (org-quickblog-refresh))
-
-;; Configuration au chargement
-(org-quickblog-setup-project)
 
 (provide 'org-quickblog)
 
