@@ -5,6 +5,8 @@
 
 
 * Installation
+Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]] et ajoutez son répertoire à =load-path=. La prévisualisation locale est optionnelle et requiert le paquet Emacs =simple-httpd=.
+
 #+begin_src elisp
   (use-package org-quickblog
     :straight (:host github
@@ -16,6 +18,7 @@
     (org-quickblog-title "Your blog title")
     (org-quickblog-description "Your blog description")
     (org-quickblog-author "Your Name or Pseudo")
+    (org-quickblog-email "you@example.com")
     (org-quickblog-github-url "your-github-url")
     (org-quickblog-mastodon-url "your-mastodon-url"))
 #+end_src

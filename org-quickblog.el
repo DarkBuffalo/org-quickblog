@@ -70,7 +70,12 @@
 
 (defcustom org-quickblog-mastodon-url nil
   "Auteur du blog."
-  :type 'string
+  :type '(choice (const :tag "Non configuré" nil) string)
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-email nil
+  "Adresse e-mail de contact affichée dans les templates."
+  :type '(choice (const :tag "Non configuré" nil) string)
   :group 'org-quickblog)
 
 (defcustom org-quickblog-url "https://monblog.com"
