@@ -210,6 +210,7 @@ Signals a user error if something is misconfigured."
            :root-directory ,org-quickblog-base-directory
            :recursive nil
            :base-extension "org"
+           :exclude ".*"
            :include ("index.org")
            :publishing-directory ,org-quickblog-publish-directory
            ;; Options org-thtml
@@ -241,7 +242,7 @@ Signals a user error if something is misconfigured."
            :publishing-directory ,org-quickblog-publish-directory
            :recursive t
            :exclude "\\(posts\\|drafts\\|templates\\|www\\).*"
-           :base-extension "css\\|js\\|png\\|jpg\\|gif\\|pdf\\|ico\\|woff2\\|ttf"
+           :base-extension "css\\|js\\|png\\|jpg\\|jpeg\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2\\|ttf"
            :publishing-function org-publish-attachment)
 
           ("org-quickblog" :components ("org-quickblog-posts" "org-quickblog-index" "org-quickblog-pages" "org-quickblog-static")))))
@@ -718,14 +719,17 @@ N'hésitez pas à me contacter si vous avez des questions !
     (let ((title (org-collect-keywords '("TITLE")))
           (date  (org-collect-keywords '("DATE")))
           (draft (org-collect-keywords '("DRAFT")))
-          (tags  (org-collect-keywords '("TAGS"))))
+          (tags  (org-collect-keywords '("TAGS")))
+          (keywords (org-collect-keywords '("KEYWORDS"))))
       (list
        :file file
        :title (cadr (assoc "TITLE" title))
        :date  (cadr (assoc "DATE" date))
        :draft (string= (downcase (or (cadr (assoc "DRAFT" draft)) "")) "t")
-       :tags  (when-let* ((tval (cadr (assoc "TAGS" tags))))
-                (split-string tval ":" t))))))
+       :tags  (if-let* ((tval (cadr (assoc "TAGS" tags))))
+                  (split-string tval "[: ,\t]+" t)
+                (when-let* ((value (cadr (assoc "KEYWORDS" keywords))))
+                  (mapcar #'string-trim (split-string value "," t))))))))
 
 (defun org-quickblog--posts ()
   "Return a list of parsed blog posts."

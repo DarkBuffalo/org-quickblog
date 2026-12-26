@@ -52,11 +52,7 @@
 (defvar org-quickblog--buffer-name "*Org Quickblog*"
   "Nom du buffer principal.")
 
-(defvar org-quickblog--ui-state
-  '(:sort-method date
-    :sort-reverse nil
-    :filter-draft nil
-    :filter-tag nil)
+(defvar org-quickblog--ui-state nil
   "État actuel de l'interface.")
 
 ;; ========================================
@@ -108,7 +104,11 @@
 
 \\{org-quickblog-mode-map}"
   (setq truncate-lines t)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (unless org-quickblog--ui-state
+    (setq org-quickblog--ui-state
+          (list :sort-method org-quickblog-sort-method
+                :sort-reverse nil :filter-draft nil :filter-tag nil))))
 
 ;; ========================================
 ;; Interface principale
@@ -150,29 +150,17 @@
   (let ((posts-dir (org-quickblog--posts-directory))
         posts)
     (when (file-directory-p posts-dir)
-      (dolist (file (directory-files posts-dir nil "\\.org$"))
-        (let ((filepath (expand-file-name file posts-dir))
-              metadata)
-          (with-temp-buffer
-            (insert-file-contents filepath)
-            (goto-char (point-min))
-            (let ((title (when (re-search-forward "^#\\+TITLE: \\(.*\\)" nil t)
-                          (match-string 1)))
-                  (date (progn
-                         (goto-char (point-min))
-                         (when (re-search-forward "^#\\+DATE: \\(.*\\)" nil t)
-                           (match-string 1))))
-                  (tags (progn
-                         (goto-char (point-min))
-                         (when (re-search-forward "^#\\+KEYWORDS: \\(.*\\)" nil t)
-                           (split-string (match-string 1) ", ")))))
-              (setq metadata (list :title title :date date :tags tags :file file))))
-          (push metadata posts))))
+      (dolist (file (directory-files posts-dir t "\\.org$"))
+        (when (file-regular-p file)
+          (let ((metadata (org-quickblog--parse-post file)))
+            (setq metadata (plist-put metadata :file (file-name-nondirectory file)))
+            (push metadata posts)))))
     posts))
 
 (defun org-quickblog--sort-posts (posts)
   "Trie POSTS selon la méthode actuelle."
-  (let ((method (plist-get org-quickblog--ui-state :sort-method))
+  (let ((method (or (plist-get org-quickblog--ui-state :sort-method)
+                    org-quickblog-sort-method))
         (reverse (plist-get org-quickblog--ui-state :sort-reverse)))
     (setq posts
           (sort posts

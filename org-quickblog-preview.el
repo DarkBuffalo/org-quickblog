@@ -27,6 +27,7 @@
 (defvar org-quickblog--preview-process nil)
 (defvar org-quickblog--preview-timer nil)
 (defvar org-quickblog--last-build-time nil)
+(defvar org-quickblog--source-snapshot nil)
 
 (defun org-quickblog--require-httpd ()
   "Load simple-httpd only when preview is requested."
@@ -75,7 +76,8 @@
     (httpd-stop))
   (httpd-start)
   (setq org-quickblog--preview-process (and (boundp 'httpd-process) httpd-process)
-        org-quickblog--last-build-time (float-time))
+        org-quickblog--last-build-time (float-time)
+        org-quickblog--source-snapshot (org-quickblog--source-snapshot))
   (when org-quickblog-preview-watch-files
     (org-quickblog--start-file-watcher))
   (let ((url (format "http://%s:%d/" org-quickblog-preview-host org-quickblog-preview-port)))
@@ -91,7 +93,8 @@
   (when (timerp org-quickblog--preview-timer)
     (cancel-timer org-quickblog--preview-timer))
   (setq org-quickblog--preview-timer nil
-        org-quickblog--preview-process nil)
+        org-quickblog--preview-process nil
+        org-quickblog--source-snapshot nil)
   (message "Preview server stopped"))
 
 (defun org-quickblog--start-file-watcher ()
@@ -104,30 +107,61 @@
                         #'org-quickblog--check-and-rebuild)))
 
 (defun org-quickblog--source-files ()
-  "Return all Org and template source files for the current blog."
-  (append (directory-files-recursively org-quickblog-base-directory "\\.org\\'")
-          (directory-files-recursively
-           (expand-file-name "templates" org-quickblog-base-directory) "\\.html\\'")))
+  "Return source files, including styles and images, excluding published output."
+  (let ((base org-quickblog-base-directory)
+        (output (file-name-as-directory
+                 (expand-file-name org-quickblog-publish-directory))))
+    (sort
+     (cl-remove-if
+      (lambda (file) (string-prefix-p output (expand-file-name file)
+                                      (memq system-type '(windows-nt ms-dos))))
+      (directory-files-recursively
+       base "\\.\\(org\\|html\\|css\\|js\\|png\\|jpe?g\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2?\\|ttf\\)\\'"
+       nil (lambda (dir)
+             (not (or (member (file-name-nondirectory (directory-file-name dir))
+                              '(".git" ".cache"))
+                      (string-prefix-p output (file-name-as-directory (expand-file-name dir))
+                                       (memq system-type '(windows-nt ms-dos))))))))
+     #'string<)))
+
+(defun org-quickblog--source-snapshot ()
+  "Return file names and attributes to detect edits, additions and deletions."
+  (mapcar (lambda (file)
+            (let ((attrs (file-attributes file)))
+              (list file (and attrs (file-attribute-modification-time attrs))
+                    (and attrs (file-attribute-size attrs)))))
+          (org-quickblog--source-files)))
 
 (defun org-quickblog--files-changed-p ()
-  "Return non-nil when a source was changed after the last build."
-  (cl-some (lambda (file)
-             (> (float-time (file-attribute-modification-time (file-attributes file)))
-                (or org-quickblog--last-build-time 0)))
-           (org-quickblog--source-files)))
+  "Return non-nil when source files differ from the last build."
+  (not (equal org-quickblog--source-snapshot (org-quickblog--source-snapshot))))
 
 (defun org-quickblog--check-and-rebuild ()
   "Rebuild preview when a source file changed."
-  (when (org-quickblog--files-changed-p)
-    (org-quickblog-publish)
-    (setq org-quickblog--last-build-time (float-time))
-    (message "Blog rebuilt due to source changes")))
+  (let ((snapshot (org-quickblog--source-snapshot)))
+    (unless (equal org-quickblog--source-snapshot snapshot)
+      (org-quickblog-publish)
+      ;; Keep the pre-build snapshot so edits made during the build are detected.
+      (setq org-quickblog--source-snapshot snapshot
+            org-quickblog--last-build-time (float-time))
+      (message "Blog rebuilt due to source changes"))))
 
 (defun org-quickblog-preview-post (post)
   "Publish and open POST, a plist returned by the UI."
-  (interactive (list (car (org-quickblog--posts))))
-  (let ((file (plist-get post :file)))
+  (interactive
+   (list
+    (let ((selected (get-text-property (point) 'org-quickblog-file)))
+      (if selected
+          (list :file selected)
+        (let ((files (mapcar (lambda (item) (plist-get item :file))
+                             (org-quickblog--posts))))
+          (unless files (user-error "No posts available"))
+          (list :file (completing-read "Preview post: " files nil t)))))))
+  (let* ((file (plist-get post :file))
+         (path (and file (expand-file-name file (org-quickblog--posts-directory)))))
     (unless file (user-error "No post selected"))
+    (when (plist-get (org-quickblog--parse-post path) :draft)
+      (user-error "Drafts are excluded from publication"))
     (org-quickblog-publish)
     (browse-url-of-file
      (expand-file-name (concat (file-name-base file) ".html")
