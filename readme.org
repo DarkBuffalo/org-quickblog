@@ -59,6 +59,17 @@ dans ce manifeste et devenues obsolètes sont supprimées. Les fichiers inconnus
 du manifeste sont conservés. Les pages générées avant la création du manifeste
 ne sont pas supprimées automatiquement.
 
+** Archives et RSS
+La publication génère =archives.html=, une page par tag sous =tags/=
+et le flux RSS =feed.xml=. Les brouillons sont exclus. Les descriptions RSS
+proviennent de =#+DESCRIPTION:= ou du titre de l'article.
+Configurez =org-quickblog-url= avec l'URL publique du blog pour obtenir
+des liens RSS corrects. Les pages d'archives utilisent les feuilles CSS du blog.
+
+Pour désactiver ces sorties, configurez
+=(setq org-quickblog-generate-indexes nil)=. Les fichiers précédemment
+générés et enregistrés dans le manifeste seront alors retirés.
+
 * Interface
 Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.
 Les dates, titres, tags et états ont des couleurs distinctes, personnalisables

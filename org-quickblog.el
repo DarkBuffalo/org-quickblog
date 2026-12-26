@@ -27,6 +27,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'json)
+(require 'org-quickblog-indexes)
 
 
 
@@ -56,6 +57,11 @@
 
 (defcustom org-quickblog-show-menu t
   "Show the Transient menu when opening the Quickblog dashboard."
+  :type 'boolean
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-generate-indexes t
+  "Generate archives, tag pages and an RSS feed during publication."
   :type 'boolean
   :group 'org-quickblog)
 
@@ -800,6 +806,7 @@ N'hésitez pas à me contacter si vous avez des questions !
     (delay-mode-hooks (org-mode))
     (let ((title (org-collect-keywords '("TITLE")))
           (date  (org-collect-keywords '("DATE")))
+          (description (org-collect-keywords '("DESCRIPTION")))
           (draft (org-collect-keywords '("DRAFT")))
           (tags  (org-collect-keywords '("TAGS")))
           (keywords (org-collect-keywords '("KEYWORDS"))))
@@ -807,6 +814,7 @@ N'hésitez pas à me contacter si vous avez des questions !
        :file file
        :title (cadr (assoc "TITLE" title))
        :date  (cadr (assoc "DATE" date))
+       :description (cadr (assoc "DESCRIPTION" description))
        :draft (string= (downcase (or (cadr (assoc "DRAFT" draft)) "")) "t")
        :tags  (if-let* ((tval (cadr (assoc "TAGS" tags))))
                   (split-string tval "[: ,\t]+" t)
@@ -865,10 +873,10 @@ N'hésitez pas à me contacter si vous avez des questions !
       (error nil))))
 
 (defun org-quickblog--remove-obsolete (previous current)
-  "Remove previously managed HTML files absent from CURRENT."
+  "Remove previously managed pages and feed absent from CURRENT."
   (dolist (relative previous)
     (when (and (stringp relative) (not (file-name-absolute-p relative))
-               (string-suffix-p ".html" relative)
+               (or (string-suffix-p ".html" relative) (equal relative "feed.xml"))
                (not (member relative current)))
       (let ((file (expand-file-name relative org-quickblog-publish-directory)))
         (when (and (file-regular-p file) (not (file-symlink-p file))
@@ -896,15 +904,24 @@ N'hésitez pas à me contacter si vous avez des questions !
                                           org-quickblog-publish-directory))
          (manifest (org-quickblog--read-manifest manifest-file))
          (signature (org-quickblog--build-signature))
-         (outputs (org-quickblog--html-outputs))
+         (html-outputs (org-quickblog--html-outputs))
+         (indexes (when org-quickblog-generate-indexes (org-quickblog--generated-indexes)))
+         (index-names (mapcar #'car indexes))
+         (outputs (append html-outputs index-names))
          (rebuild (or force
                       (not (equal signature (alist-get 'signature manifest)))
                       (cl-some (lambda (file)
                                  (not (file-exists-p
                                        (expand-file-name file org-quickblog-publish-directory))))
                                outputs))))
+    (dolist (name index-names)
+      (when (or (member name html-outputs)
+                (and (file-exists-p (expand-file-name name org-quickblog-publish-directory))
+                     (not (member name (alist-get 'outputs manifest)))))
+        (error "Quickblog index would overwrite an unmanaged file: %s" name)))
     (let ((org-publish-use-timestamps-flag t))
       (org-publish-project "org-quickblog" rebuild))
+    (org-quickblog--write-indexes indexes)
     ;; Never prune or replace the manifest after a failed or incomplete build.
     (unless (cl-every (lambda (file)
                         (file-regular-p (expand-file-name file org-quickblog-publish-directory)))

@@ -1,0 +1,150 @@
+;;; org-quickblog-indexes.el --- Archives and RSS for Quickblog -*- lexical-binding: t; -*-
+
+;;; Code:
+
+(require 'subr-x)
+(require 'cl-lib)
+(require 'url-util)
+
+(defun org-quickblog--escape (text)
+  "Escape TEXT for HTML or XML."
+  (replace-regexp-in-string
+   "'" "&apos;"
+   (string-replace "\"" "&quot;"
+                   (string-replace ">" "&gt;"
+                                   (string-replace "<" "&lt;"
+                                                   (string-replace "&" "&amp;" text))))
+   t t))
+
+(defun org-quickblog--tag-page (tag)
+  "Return a stable page name for TAG."
+  (let ((slug (downcase (replace-regexp-in-string "[^[:alnum:]]+" "-" tag))))
+    (format "tags/%s-%s.html"
+            (if (string-empty-p slug) "tag" (truncate-string-to-width slug 60))
+            (substring (secure-hash 'sha256 tag) 0 8))))
+
+(defun org-quickblog--post-url-path (file)
+  "Return the URL path of the published post FILE."
+  (concat "posts/"
+          (mapconcat #'url-hexify-string
+                     (split-string
+                      (concat (file-name-sans-extension
+                               (file-relative-name file (org-quickblog--posts-directory)))
+                              ".html") "/")
+                     "/")))
+
+(defun org-quickblog--index-date (post)
+  "Return a date for POST without changing Org's publishing cache."
+  (let* ((file (plist-get post :file))
+         (date (or (plist-get post :date)
+                   (and (string-match "[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
+                                      (file-name-nondirectory file))
+                        (match-string 0 (file-name-nondirectory file))))))
+    (or (and date (condition-case nil (org-read-date nil t date) (error nil)))
+        (file-attribute-modification-time (file-attributes file)))))
+
+(defun org-quickblog--index-page (title body root)
+  "Render an archive page with TITLE, BODY and relative ROOT."
+  (format (concat "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
+                  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                  "<title>%s</title><link rel=\"stylesheet\" href=\"%scss/style.css\">"
+                  "<link rel=\"stylesheet\" href=\"%scss/code.css\"></head>"
+                  "<body><header class=\"site-header\"><div class=\"container\">"
+                  "<a class=\"site-title\" href=\"%sindex.html\">%s</a></div></header>"
+                  "<main class=\"container\"><article class=\"page\"><h1>%s</h1>%s"
+                  "</article></main></body></html>\n")
+          (org-quickblog--escape title) root root root
+          (org-quickblog--escape org-quickblog-title)
+          (org-quickblog--escape title) body))
+
+(defun org-quickblog--generated-indexes ()
+  "Return an alist of relative output names and contents for public posts."
+  (let* ((project (assoc "org-quickblog-posts" org-publish-project-alist))
+         (files (org-publish-get-base-files project))
+         posts tags)
+    (dolist (file files)
+      (let ((post (org-quickblog--parse-post file)))
+        (unless (plist-get post :draft)
+          (let ((date (org-quickblog--index-date post)))
+            (push (plist-put post :published date) posts))
+          (dolist (tag (plist-get post :tags))
+            (cl-pushnew tag tags :test #'equal)))))
+    (setq posts (sort posts (lambda (a b)
+                              (time-less-p (plist-get b :published)
+                                           (plist-get a :published))))
+          tags (sort tags #'string<))
+    (cl-labels
+        ((links (items prefix)
+           (concat "<ul>"
+                   (mapconcat
+                    (lambda (post)
+                      (format "<li><a href=\"%s%s\">%s</a> <time>%s</time></li>"
+                              prefix (org-quickblog--post-url-path (plist-get post :file))
+                              (org-quickblog--escape
+                               (or (plist-get post :title)
+                                   (file-name-base (plist-get post :file))))
+                              (format-time-string "%Y-%m-%d" (plist-get post :published))))
+                    items "\n")
+                   "</ul>")))
+      (let* ((tag-links
+              (mapconcat (lambda (tag)
+                           (format "<a href=\"%s\">%s</a>" (org-quickblog--tag-page tag)
+                                   (org-quickblog--escape tag)))
+                         tags " · "))
+             (base (concat (string-remove-suffix "/" org-quickblog-url) "/"))
+             (rss
+              (concat
+               "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+               "<rss version=\"2.0\"><channel>"
+               "<title>" (org-quickblog--escape org-quickblog-title) "</title>"
+               "<link>" (org-quickblog--escape base) "</link>"
+               "<description>" (org-quickblog--escape org-quickblog-description) "</description>"
+               (mapconcat
+                (lambda (post)
+                  (let* ((title (or (plist-get post :title)
+                                    (file-name-base (plist-get post :file))))
+                         (url (org-quickblog--escape
+                               (concat base (org-quickblog--post-url-path (plist-get post :file)))))
+                         (system-time-locale "C"))
+                    (format (concat "<item><title>%s</title><link>%s</link><guid>%s</guid>"
+                                    "<description>%s</description><pubDate>%s</pubDate></item>")
+                            (org-quickblog--escape title) url url
+                            (org-quickblog--escape (or (plist-get post :description) title))
+                            (format-time-string "%a, %d %b %Y %H:%M:%S GMT"
+                                                (plist-get post :published) t))))
+                posts "\n")
+               "</channel></rss>\n")))
+        (append
+         (list (cons "archives.html"
+                     (org-quickblog--index-page "Archives"
+                                               (concat (links posts "")
+                                                       "<p>" tag-links "</p>") ""))
+               (cons "feed.xml" rss))
+         (mapcar
+          (lambda (tag)
+            (cons (org-quickblog--tag-page tag)
+                  (org-quickblog--index-page
+                   tag (links (cl-remove-if-not
+                               (lambda (post) (member tag (plist-get post :tags))) posts)
+                              "../") "../")))
+          tags))))))
+
+(defun org-quickblog--write-indexes (indexes)
+  "Write INDEXES under the publication directory when contents change."
+  (dolist (entry indexes)
+    (let ((file (expand-file-name (car entry) org-quickblog-publish-directory))
+          (content (cdr entry)))
+      (unless (and (file-regular-p file)
+                   (equal content (with-temp-buffer
+                                    (insert-file-contents file)
+                                    (buffer-string))))
+        (make-directory (file-name-directory file) t)
+        (unless (and (not (file-symlink-p file))
+                     (file-in-directory-p (file-name-directory file)
+                                          org-quickblog-publish-directory))
+          (error "Unsafe index output path: %s" file))
+        (let ((coding-system-for-write 'utf-8-unix))
+          (with-temp-file file (insert content)))))))
+
+(provide 'org-quickblog-indexes)
+;;; org-quickblog-indexes.el ends here
