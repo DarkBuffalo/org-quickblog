@@ -26,6 +26,7 @@
 (require 'ox-html)
 (require 'cl-lib)
 (require 'subr-x)
+(require 'json)
 
 
 
@@ -737,12 +738,99 @@ N'hésitez pas à me contacter si vous avez des questions !
           (directory-files (org-quickblog--posts-directory) t "\\.org$")))
 
 
-(defun org-quickblog-publish ()
-  "Build and publish the entire Org-Quickblog site."
-  (interactive)
+(defun org-quickblog--html-outputs ()
+  "Return relative HTML output names for the current publishing projects."
+  (let (outputs)
+    (dolist (name '("org-quickblog-posts" "org-quickblog-index" "org-quickblog-pages"))
+      (let* ((project (assoc name org-publish-project-alist))
+             (base (org-publish-property :base-directory project))
+             (destination (org-publish-property :publishing-directory project)))
+        (dolist (file (org-publish-get-base-files project))
+          (unless (and (equal name "org-quickblog-posts")
+                       (plist-get (org-quickblog--parse-post file) :draft))
+            (let* ((relative (file-relative-name file base))
+                   (output (expand-file-name
+                            (concat (file-name-sans-extension relative) ".html")
+                            destination)))
+              (push (file-relative-name output org-quickblog-publish-directory) outputs))))))
+    (sort (delete-dups outputs) #'string<)))
+
+(defun org-quickblog--build-signature ()
+  "Hash settings and templates that require a full rebuild when changed."
+  (let ((templates (expand-file-name "templates" org-quickblog-base-directory)))
+    (secure-hash
+     'sha256
+     (prin1-to-string
+      (list org-quickblog-version org-quickblog-url org-quickblog-title
+            org-quickblog-description org-quickblog-author org-quickblog-email
+            org-quickblog-github-url org-quickblog-mastodon-url
+            (and (file-directory-p templates)
+                 (mapcar (lambda (file)
+                           (cons (file-relative-name file templates)
+                                 (with-temp-buffer
+                                   (insert-file-contents-literally file)
+                                   (secure-hash 'sha256 (current-buffer)))))
+                         (sort (directory-files-recursively templates ".")
+                               #'string<))))))))
+
+(defun org-quickblog--read-manifest (file)
+  "Read FILE, returning nil if it is absent or invalid."
+  (when (file-regular-p file)
+    (condition-case nil
+        (with-temp-buffer
+          (insert-file-contents file)
+          (let ((json-object-type 'alist) (json-array-type 'list))
+            (json-read)))
+      (error nil))))
+
+(defun org-quickblog--remove-obsolete (previous current)
+  "Remove previously managed HTML files absent from CURRENT."
+  (dolist (relative previous)
+    (when (and (stringp relative) (not (file-name-absolute-p relative))
+               (string-suffix-p ".html" relative)
+               (not (member relative current)))
+      (let ((file (expand-file-name relative org-quickblog-publish-directory)))
+        (when (and (file-regular-p file) (not (file-symlink-p file))
+                   (file-in-directory-p file org-quickblog-publish-directory))
+          (delete-file file))))))
+
+(defun org-quickblog--write-manifest (file signature outputs)
+  "Atomically save SIGNATURE and OUTPUTS to FILE."
+  (let ((temporary (make-temp-file
+                    (expand-file-name ".quickblog-manifest-" org-quickblog-publish-directory))))
+    (unwind-protect
+        (progn
+          (with-temp-file temporary
+            (insert (json-encode `((signature . ,signature)
+                                   (outputs . ,(vconcat outputs))))))
+          (rename-file temporary file t))
+      (when (file-exists-p temporary) (delete-file temporary)))))
+
+(defun org-quickblog-publish (&optional force)
+  "Build the site incrementally.  With prefix FORCE, rebuild all files."
+  (interactive "P")
   (org-quickblog-initialize)
   (org-quickblog--validate-config)
-  (org-publish-project "org-quickblog" t)
+  (let* ((manifest-file (expand-file-name ".quickblog-manifest.json"
+                                          org-quickblog-publish-directory))
+         (manifest (org-quickblog--read-manifest manifest-file))
+         (signature (org-quickblog--build-signature))
+         (outputs (org-quickblog--html-outputs))
+         (rebuild (or force
+                      (not (equal signature (alist-get 'signature manifest)))
+                      (cl-some (lambda (file)
+                                 (not (file-exists-p
+                                       (expand-file-name file org-quickblog-publish-directory))))
+                               outputs))))
+    (let ((org-publish-use-timestamps-flag t))
+      (org-publish-project "org-quickblog" rebuild))
+    ;; Never prune or replace the manifest after a failed or incomplete build.
+    (unless (cl-every (lambda (file)
+                        (file-regular-p (expand-file-name file org-quickblog-publish-directory)))
+                      outputs)
+      (error "Quickblog: some expected HTML files were not generated"))
+    (org-quickblog--remove-obsolete (alist-get 'outputs manifest) outputs)
+    (org-quickblog--write-manifest manifest-file signature outputs))
   (message "Blog publié dans %s" org-quickblog-publish-directory))
 
 ;;;###autoload

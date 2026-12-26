@@ -23,6 +23,19 @@ Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml
     (org-quickblog-mastodon-url "your-mastodon-url"))
 #+end_src
 
+* Publication
+Utilisez =M-x org-quickblog-init= pour créer les fichiers de départ, puis
+=M-x org-quickblog-publish= pour générer le site. Les publications suivantes
+réutilisent les horodatages d’Org pour les fichiers inchangés. Un changement
+de template ou de configuration du blog déclenche une reconstruction complète.
+Utilisez un préfixe (=C-u M-x org-quickblog-publish=) pour la forcer.
+
+Quickblog conserve un manifeste =.quickblog-manifest.json= dans le répertoire
+de publication. Après une publication réussie, les pages HTML enregistrées
+dans ce manifeste et devenues obsolètes sont supprimées. Les fichiers inconnus
+du manifeste sont conservés. Les pages générées avant la création du manifeste
+ne sont pas supprimées automatiquement.
+
 
 * Project
 - [ ] comments (https://giscus.app/fr)
