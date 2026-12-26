@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(require 'cl-lib)
+
 (defcustom org-quickblog-preview-port 8080
   "Port used by the local preview server."
   :type 'integer
@@ -31,12 +33,32 @@
   (unless (require 'simple-httpd nil t)
     (user-error "Preview requires simple-httpd; install it with M-x package-install RET simple-httpd")))
 
+(defun org-quickblog--safe-clean-directory-p (directory)
+  "Return non-nil if DIRECTORY does not overlap blog sources or home."
+  (when (and (stringp directory) (file-directory-p directory)
+             (not (file-symlink-p (directory-file-name directory))))
+    (let* ((target (file-name-as-directory (file-truename directory)))
+           (base (file-name-as-directory (file-truename org-quickblog-base-directory)))
+           (home (file-name-as-directory (file-truename (expand-file-name "~")))))
+      (and (not (string-prefix-p target home (memq system-type '(windows-nt ms-dos))))
+           (not (equal target (file-name-directory (directory-file-name target))))
+           ;; Never remove the blog root or any ancestor of it.
+           (not (string-prefix-p target base (memq system-type '(windows-nt ms-dos))))
+           (cl-every
+            (lambda (name)
+              (let ((source (file-name-as-directory
+                             (file-truename (expand-file-name name base)))))
+                (and (not (string-prefix-p source target (memq system-type '(windows-nt ms-dos))))
+                     (not (string-prefix-p target source (memq system-type '(windows-nt ms-dos)))))))
+            '("posts" "pages" "drafts" "templates" "css" "js" "images"))))))
+
 (defun org-quickblog-clean ()
-  "Delete generated files after explicit confirmation."
+  "Delete generated files after validating the directory and confirming."
   (interactive)
   (let ((www-dir org-quickblog-publish-directory))
-    (when (and (file-directory-p www-dir)
-               (yes-or-no-p (format "Delete all files in %s? " www-dir)))
+    (unless (org-quickblog--safe-clean-directory-p www-dir)
+      (user-error "Refusing to clean an unsafe or missing publication directory: %s" www-dir))
+    (when (yes-or-no-p (format "Delete all files in %s? " www-dir))
       (delete-directory www-dir t)
       (make-directory www-dir t)
       (message "Cleaned %s" www-dir))))

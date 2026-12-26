@@ -290,9 +290,21 @@ Signals a user error if something is misconfigured."
 ;; Fonction de publication personnalisée qui évite le bug "deleted buffer"
 (defun org-quickblog-publish-to-html (plist filename pub-dir)
   "Fonction de publication qui évite le bug deleted buffer."
-  (let ((org-export-use-babel nil))
-    (org-publish-org-to 'templated-html filename ".html" plist pub-dir)))
+  (unless (and (file-in-directory-p filename (org-quickblog--posts-directory))
+               (plist-get (org-quickblog--parse-post filename) :draft))
+    (let ((org-export-use-babel nil))
+      (org-publish-org-to 'templated-html filename ".html" plist pub-dir))))
 
+
+(defmacro org-quickblog--with-new-file (file &rest body)
+  "Write BODY to FILE only if FILE does not already exist."
+  (declare (indent 1) (debug (form body)))
+  (let ((target (make-symbol "target")))
+    `(let ((,target ,file))
+       (unless (or (file-exists-p ,target) (file-symlink-p ,target))
+         (with-temp-buffer
+           ,@body
+           (write-region (point-min) (point-max) ,target nil 'silent nil 'excl))))))
 
 ;;;###autoload
 (defun org-quickblog-create-templates ()
@@ -300,23 +312,23 @@ Signals a user error if something is misconfigured."
   (interactive)
   (let ((template-dir (expand-file-name "templates" org-quickblog-base-directory)))
     ;; Template de footer
-    (with-temp-file (expand-file-name "header.html" template-dir)
+    (org-quickblog--with-new-file (expand-file-name "header.html" template-dir)
       (insert (org-quickblog-create-template-header)))
 
     ;; Template de footer
-    (with-temp-file (expand-file-name "footer.html" template-dir)
+    (org-quickblog--with-new-file (expand-file-name "footer.html" template-dir)
       (insert (org-quickblog-create-template-footer)))
 
     ;; Template de base/page
-    (with-temp-file (expand-file-name "page.html" template-dir)
+    (org-quickblog--with-new-file (expand-file-name "page.html" template-dir)
       (insert (org-quickblog-create-template-base)))
 
     ;; Template pour les posts
-    (with-temp-file (expand-file-name "post.html" template-dir)
+    (org-quickblog--with-new-file (expand-file-name "post.html" template-dir)
       (insert (org-quickblog-create-template-post)))
 
     ;; Template pour l'index
-    (with-temp-file (expand-file-name "index.html" template-dir)
+    (org-quickblog--with-new-file (expand-file-name "index.html" template-dir)
       (insert (org-quickblog-create-template-index)))
 
     (message "Templates créés dans %s" template-dir)))
@@ -327,7 +339,7 @@ Signals a user error if something is misconfigured."
   (interactive)
   (let ((css-dir (expand-file-name "css" org-quickblog-base-directory)))
     ;; CSS principal
-    (with-temp-file (expand-file-name "style.css" css-dir)
+    (org-quickblog--with-new-file (expand-file-name "style.css" css-dir)
       (insert "/* CSS Principal du Blog */
 :root {
   --primary-color: #2c3e50;
@@ -559,7 +571,7 @@ main {
 "))
 
     ;; CSS pour le code
-    (with-temp-file (expand-file-name "code.css" css-dir)
+    (org-quickblog--with-new-file (expand-file-name "code.css" css-dir)
       (insert "/* Styles pour les blocs de code */
 pre.src {
   background: #2d2d2d;
@@ -599,7 +611,7 @@ pre.src code {
   "Crée du contenu d'exemple."
   (interactive)
   ;; Page d'accueil
-  (with-temp-file (expand-file-name "index.org" org-quickblog-base-directory)
+  (org-quickblog--with-new-file (expand-file-name "index.org" org-quickblog-base-directory)
     (insert (format "#+TITLE: %s
 #+DESCRIPTION: %s
 
@@ -614,7 +626,7 @@ Les articles publiés apparaîtront dans le dossier =posts/=.
 " org-quickblog-title org-quickblog-description)))
 
   ;; Page À propos
-  (with-temp-file (expand-file-name "pages/about.org" org-quickblog-base-directory)
+  (org-quickblog--with-new-file (expand-file-name "pages/about.org" org-quickblog-base-directory)
     (insert (format "#+TITLE: À propos
 
 * Qui suis-je ?
@@ -632,7 +644,7 @@ Présentez-vous ici.
                     (format "posts/%s-bienvenue.org"
                            (format-time-string "%Y-%m-%d"))
                     org-quickblog-base-directory)))
-    (with-temp-file post-file
+    (org-quickblog--with-new-file post-file
       (insert (format "#+TITLE: Bienvenue sur mon nouveau blog !
 #+DATE: %s
 #+AUTHOR: %s
@@ -683,6 +695,8 @@ N'hésitez pas à me contacter si vous avez des questions !
          (filepath (expand-file-name filename
                                      (expand-file-name "posts"
                                                       org-quickblog-base-directory))))
+    (when (or (file-exists-p filepath) (file-symlink-p filepath))
+      (user-error "Un article existe déjà : %s" filepath))
     (find-file filepath)
     (insert (format "#+title: %s
 #+date: %s
