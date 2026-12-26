@@ -117,6 +117,7 @@
     (define-key map "b" #'org-quickblog-build-only)
 
     ;; Navigation
+    (define-key map ";" #'org-quickblog-select-blog)
     (define-key map "j" #'org-quickblog-next-post)
     (define-key map "k" #'org-quickblog-previous-post)
     (define-key map "m" #'org-quickblog-menu)
@@ -132,6 +133,7 @@
 (define-key org-quickblog-mode-map "M" #'org-quickblog-select-menu-style)
 (define-key org-quickblog-mode-map "j" #'org-quickblog-next-post)
 (define-key org-quickblog-mode-map "k" #'org-quickblog-previous-post)
+(define-key org-quickblog-mode-map ";" #'org-quickblog-select-blog)
 
 (define-derived-mode org-quickblog-mode tabulated-list-mode "QuickBlog"
   "Mode pour gérer un blog avec org-quickblog.
@@ -196,8 +198,8 @@
 (defun org-quickblog--mode-line ()
   "Describe shortcuts and active filters outside the navigable rows."
   (let ((state org-quickblog--ui-state))
-    (format "  %s | m Menu · j/k Navigation · n Nouveau · e Ouvrir · d Supprimer · p Aperçu · P Publier · b Construire · / Recherche · f Tag · D État · F Effacer · s Tri · S Inverser · g/r Actualiser · M Style · ? Aide · q Quitter%s%s%s"
-            org-quickblog-title
+    (format "  %s | m Menu · ; Blog · j/k Navigation · n Nouveau · e Ouvrir · d Supprimer · p Aperçu · P Publier · b Construire · / Recherche · f Tag · D État · F Effacer · s Tri · S Inverser · g/r Actualiser · M Style · ? Aide · q Quitter%s%s%s"
+            (or org-quickblog--current-blog org-quickblog-title)
             (if (plist-get state :query) (format " | /%s" (plist-get state :query)) "")
             (if (plist-get state :filter-tag) (format " | #%s" (plist-get state :filter-tag)) "")
             (if (plist-get state :filter-draft)

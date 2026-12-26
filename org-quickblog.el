@@ -99,12 +99,79 @@ The value `ask' prompts for a style each time.  When
   :group 'org-quickblog)
 
 (defcustom org-quickblog-bloglist nil
-  "List of blog configurations for multi-blog support.
-Each entry is an alist with blog-specific settings."
+  "Named blog configurations.
+Each entry has the form (NAME (SETTING . VALUE) ...).
+Supported settings are listed in `org-quickblog--blog-settings'."
   :group 'org-quickblog
-  :type '(repeat
-          (alist :key-type symbol
-                 :value-type (choice string integer directory))))
+  :type '(repeat (cons :tag "Blog" string
+                       (alist :key-type symbol
+                              :value-type (choice string (const nil))))))
+
+(defconst org-quickblog--blog-settings
+  '((base-directory . org-quickblog-base-directory)
+    (publish-directory . org-quickblog-publish-directory)
+    (title . org-quickblog-title)
+    (description . org-quickblog-description)
+    (author . org-quickblog-author)
+    (email . org-quickblog-email)
+    (url . org-quickblog-url)
+    (github-url . org-quickblog-github-url)
+    (mastodon-url . org-quickblog-mastodon-url))
+  "Map blog configuration keys to their variables.")
+
+(defvar org-quickblog--default-blog-settings nil)
+(defvar org-quickblog--current-blog nil
+  "Name of the selected blog, or nil for the default configuration.")
+
+(defun org-quickblog--capture-blog-settings ()
+  "Return the current blog settings as an alist."
+  (mapcar (lambda (setting) (cons (car setting) (symbol-value (cdr setting))))
+          org-quickblog--blog-settings))
+
+(defun org-quickblog--resolve-blog (name)
+  "Return settings for NAME, validating the configuration first."
+  (let ((settings (copy-tree org-quickblog--default-blog-settings)))
+    (when name
+      (let ((entry (assoc name org-quickblog-bloglist)))
+        (unless entry (user-error "Blog inconnu : %s" name))
+        (dolist (setting (cdr entry))
+          (unless (and (consp setting) (assq (car setting) org-quickblog--blog-settings)
+                       (or (stringp (cdr setting))
+                           (and (null (cdr setting))
+                                (memq (car setting) '(email github-url mastodon-url)))))
+            (user-error "Paramètre de blog invalide : %S" setting))
+          (setf (alist-get (car setting) settings) (cdr setting)))
+        (unless (assq 'base-directory (cdr entry))
+          (user-error "Le blog %s doit définir base-directory" name))
+        (dolist (key '(base-directory publish-directory))
+          (when (string-empty-p (alist-get key settings))
+            (user-error "Répertoire vide pour %s" key)))
+        (let ((base (expand-file-name (alist-get 'base-directory settings))))
+          (setf (alist-get 'base-directory settings) base
+                (alist-get 'publish-directory settings)
+                (if (assq 'publish-directory (cdr entry))
+                    (expand-file-name (alist-get 'publish-directory settings) base)
+                  (expand-file-name "www" base))))))
+    settings))
+
+;;;###autoload
+(defun org-quickblog-select-blog (name)
+  "Switch to blog NAME.  An empty NAME restores the initial configuration."
+  (interactive
+   (list (completing-read "Blog (vide pour la configuration initiale) : "
+                          (mapcar #'car org-quickblog-bloglist) nil t)))
+  (when (equal name "") (setq name nil))
+  (unless org-quickblog--default-blog-settings
+    (setq org-quickblog--default-blog-settings (org-quickblog--capture-blog-settings)))
+  (let ((settings (org-quickblog--resolve-blog name)))
+    (when (or org-quickblog--preview-process org-quickblog--preview-timer)
+      (org-quickblog-preview-stop))
+    (dolist (setting org-quickblog--blog-settings)
+      (set (cdr setting) (alist-get (car setting) settings)))
+    (setq org-quickblog--current-blog name
+          org-quickblog--ui-state nil)
+    (org-quickblog t)
+    (message "Blog actif : %s" (or name "configuration initiale"))))
 
 (defvar templated-html-site-url org-quickblog-url)
 

@@ -23,6 +23,29 @@ Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml
     (org-quickblog-mastodon-url "your-mastodon-url"))
 #+end_src
 
+* Plusieurs blogs
+Définissez une liste de configurations nommées dans votre fichier
+d'initialisation Emacs.
+
+#+begin_src elisp
+  (setq org-quickblog-bloglist
+        '(("Personnel"
+           (base-directory . "~/blogs/perso/")
+           (publish-directory . "www/")
+           (title . "Mon blog personnel")
+           (url . "https://example.org"))
+          ("Technique"
+           (base-directory . "~/blogs/tech/")
+           (title . "Notes techniques")
+           (url . "https://tech.example.org"))))
+#+end_src
+
+Utilisez =;= dans le tableau de bord ou =M-x org-quickblog-select-blog=.
+Une sélection vide restaure la configuration initiale. Les réglages non
+précisés sont repris de cette configuration. Le répertoire de publication
+par défaut d'un blog sélectionné est son sous-répertoire =www/=.
+Le serveur de prévisualisation est arrêté lors du changement de blog.
+
 * Publication
 Utilisez =M-x org-quickblog-init= pour créer les fichiers de départ, puis
 =M-x org-quickblog-publish= pour générer le site. Les publications suivantes
