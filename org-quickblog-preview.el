@@ -3,6 +3,8 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'browse-url)
+(require 'url-util)
 
 (defcustom org-quickblog-preview-port 8080
   "Port used by the local preview server."
@@ -158,14 +160,27 @@
           (unless files (user-error "No posts available"))
           (list :file (completing-read "Preview post: " files nil t)))))))
   (let* ((file (plist-get post :file))
-         (path (and file (expand-file-name file (org-quickblog--posts-directory)))))
+         (posts-dir (org-quickblog--posts-directory))
+         (path (and file (expand-file-name file posts-dir))))
     (unless file (user-error "No post selected"))
+    (unless (and (file-regular-p path) (file-in-directory-p path posts-dir))
+      (user-error "Article introuvable : %s" path))
     (when (plist-get (org-quickblog--parse-post path) :draft)
       (user-error "Drafts are excluded from publication"))
     (org-quickblog-publish)
-    (browse-url-of-file
-     (expand-file-name (concat (file-name-base file) ".html")
-                       (expand-file-name "posts" org-quickblog-publish-directory)))))
+    (let* ((relative (concat (file-name-sans-extension
+                              (file-relative-name path posts-dir)) ".html"))
+           (output (expand-file-name relative
+                                     (expand-file-name "posts" org-quickblog-publish-directory))))
+      (unless (file-regular-p output)
+        (user-error "Page générée introuvable : %s" output))
+      (if (and (processp org-quickblog--preview-process)
+               (process-live-p org-quickblog--preview-process))
+          (browse-url
+           (format "http://%s:%d/posts/%s" org-quickblog-preview-host
+                   org-quickblog-preview-port
+                   (mapconcat #'url-hexify-string (split-string relative "/") "/")))
+        (browse-url-of-file output)))))
 
 (defun org-quickblog-preview-current-post ()
   "Publish and open the current post in the browser."

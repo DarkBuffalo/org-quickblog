@@ -55,6 +55,9 @@
 (defvar org-quickblog--ui-state nil
   "État actuel de l'interface.")
 
+(defvar org-quickblog--search-posts nil
+  "Posts cached while the search minibuffer is active.")
+
 ;; ========================================
 ;; Macros et fonctions utilitaires
 ;; ========================================
@@ -84,11 +87,11 @@
     (define-key map "s" #'org-quickblog-sort-cycle)
     (define-key map "S" #'org-quickblog-toggle-sort-order)
     (define-key map "f" #'org-quickblog-filter-by-tag)
+    (define-key map "D" #'org-quickblog-filter-drafts)
     (define-key map "F" #'org-quickblog-clear-filters)
     (define-key map "/" #'org-quickblog-search)
 
     ;; Publication
-    (define-key map "v" #'org-quickblog-preview-post)
     (define-key map "p" #'org-quickblog-preview-start)
     (define-key map "P" #'org-quickblog-publish-site)
     (define-key map "b" #'org-quickblog-build-only)
@@ -99,6 +102,9 @@
     map)
   "Keymap pour org-quickblog mode.")
 
+;; Clear the old preview binding when this file is reloaded.
+(define-key org-quickblog-mode-map "v" #'undefined)
+
 (define-derived-mode org-quickblog-mode special-mode "QuickBlog"
   "Mode pour gérer un blog avec org-quickblog.
 
@@ -108,7 +114,7 @@
   (unless org-quickblog--ui-state
     (setq org-quickblog--ui-state
           (list :sort-method org-quickblog-sort-method
-                :sort-reverse nil :filter-draft nil :filter-tag nil))))
+                :sort-reverse nil :filter-draft nil :filter-tag nil :query nil))))
 
 ;; ========================================
 ;; Interface principale
@@ -118,11 +124,18 @@
 (defun org-quickblog-refresh ()
   "Rafraîchit la liste des posts."
   (interactive)
-  (let ((inhibit-read-only t))
+  (let ((inhibit-read-only t)
+        (selected (get-text-property (point) 'org-quickblog-file)))
     (erase-buffer)
     (org-quickblog--insert-header)
-    (org-quickblog--insert-posts)
-    (goto-char (point-min))))
+    (let ((first (point)))
+      (org-quickblog--insert-posts)
+      (goto-char first)
+      (when selected
+        (while (and (not (eobp))
+                    (not (equal selected (get-text-property (point) 'org-quickblog-file))))
+          (forward-line 1))
+        (when (eobp) (goto-char first))))))
 
 (defun org-quickblog--insert-header ()
   "Insère l'en-tête."
@@ -130,14 +143,22 @@
   (insert (format "Blog: %s\n" org-quickblog-title))
   (insert (format "Directory: %s\n" org-quickblog-base-directory))
   (insert "\n")
-  (insert "Commandes: n-nouveau e-éditer d-supprimer p-preview P-publier s-trier /-rechercher q-quitter\n")
+  (insert "Commandes: n-nouveau e-éditer d-supprimer p-prévisualisation P-publier s-trier /-rechercher\n")
+  (insert "           D-état f-tag F-effacer les filtres q-quitter\n")
+  (when-let* ((query (plist-get org-quickblog--ui-state :query)))
+    (insert (format "Recherche: %s\n" query)))
+  (when-let* ((draft (plist-get org-quickblog--ui-state :filter-draft)))
+    (insert (format "État: %s\n" (if (eq draft 'draft) "brouillons" "prêts"))))
+  (when-let* ((tag (plist-get org-quickblog--ui-state :filter-tag)))
+    (insert (format "Tag: %s\n" tag)))
   (insert (make-string 80 ?─) "\n")
   (insert (format "%-12s %-40s %-20s %s\n" "Date" "Titre" "Tags" "État"))
   (insert (make-string 80 ?─) "\n"))
 
 (defun org-quickblog--insert-posts ()
   "Insère la liste des posts."
-  (let ((posts (org-quickblog--get-posts)))
+  (let ((posts (copy-sequence
+                (or org-quickblog--search-posts (org-quickblog--get-posts)))))
     (setq posts (org-quickblog--sort-posts posts))
     (setq posts (org-quickblog--filter-posts posts))
     (if posts
@@ -185,13 +206,26 @@
 
 (defun org-quickblog--filter-posts (posts)
   "Filtre POSTS selon les filtres actifs."
-  (let ((tag-filter (plist-get org-quickblog--ui-state :filter-tag)))
-    (when tag-filter
-      (setq posts (cl-remove-if-not
-                  (lambda (post)
-                    (member tag-filter (plist-get post :tags)))
-                  posts)))
-    posts))
+  (let ((tag (plist-get org-quickblog--ui-state :filter-tag))
+        (state (plist-get org-quickblog--ui-state :filter-draft))
+        (query (plist-get org-quickblog--ui-state :query))
+        (case-fold-search t))
+    (cl-remove-if-not
+     (lambda (post)
+       (and (or (not tag) (member tag (plist-get post :tags)))
+            (pcase state
+              ('draft (plist-get post :draft))
+              ('ready (not (plist-get post :draft)))
+              (_ t))
+            (or (not query)
+                (string-match-p
+                 (regexp-quote query)
+                 (mapconcat #'identity
+                            (delq nil (append (list (plist-get post :title)
+                                                   (plist-get post :file))
+                                             (plist-get post :tags)))
+                            " ")))))
+     posts)))
 
 (defun org-quickblog--insert-post-line (post)
   "Insère une ligne pour POST."
@@ -200,15 +234,27 @@
         (tags (mapconcat 'identity (plist-get post :tags) ", "))
         (file (plist-get post :file)))
     (insert (propertize
-            (format "%-12s %-40s %-20s\n"
+            (format "%-12s %-40s %-20s %s\n"
                    (if (string= date "") "—" date)
                    (truncate-string-to-width title 40)
-                   (truncate-string-to-width tags 20))
+                   (truncate-string-to-width tags 20)
+                   (if (plist-get post :draft)
+                       (propertize "Brouillon" 'face 'org-quickblog-draft-face)
+                     "Prêt"))
             'org-quickblog-file file))))
 
 ;; ========================================
 ;; Commandes UI
 ;; ========================================
+
+(defun org-quickblog-preview-selected ()
+  "Prévisualise l'article de la ligne courante."
+  (interactive)
+  (let ((file (or (get-text-property (point) 'org-quickblog-file)
+                  (get-text-property (line-beginning-position) 'org-quickblog-file))))
+    (unless file
+      (user-error "Placez le curseur sur un article à prévisualiser"))
+    (org-quickblog-preview-post (list :file file))))
 
 (defun org-quickblog-open-post ()
   "Ouvre le post sous le curseur."
@@ -256,13 +302,26 @@
   "Filtre par TAG."
   (interactive
    (list (completing-read "Tag: " (org-quickblog--get-all-tags))))
-  (plist-put org-quickblog--ui-state :filter-tag tag)
+  (setq org-quickblog--ui-state
+        (plist-put org-quickblog--ui-state :filter-tag (unless (string-empty-p tag) tag)))
+  (org-quickblog-refresh))
+
+(defun org-quickblog-filter-drafts ()
+  "Cycle entre tous les articles, les brouillons et les articles prêts."
+  (interactive)
+  (setq org-quickblog--ui-state
+        (plist-put org-quickblog--ui-state :filter-draft
+                   (pcase (plist-get org-quickblog--ui-state :filter-draft)
+                     ('nil 'draft) ('draft 'ready) (_ nil))))
   (org-quickblog-refresh))
 
 (defun org-quickblog-clear-filters ()
   "Efface tous les filtres."
   (interactive)
-  (plist-put org-quickblog--ui-state :filter-tag nil)
+  (setq org-quickblog--ui-state
+        (plist-put (plist-put (plist-put org-quickblog--ui-state :filter-tag nil)
+                              :filter-draft nil)
+                   :query nil))
   (org-quickblog-refresh))
 
 (defun org-quickblog--get-all-tags ()
@@ -274,12 +333,36 @@
     tags))
 
 (defun org-quickblog-search ()
-  "Recherche dans les titres."
+  "Filtre en direct les titres, noms de fichiers et tags."
   (interactive)
-  (let ((query (read-string "Rechercher: ")))
-    (org-quickblog-refresh)
-    (goto-char (point-min))
-    (search-forward query nil t)))
+  (let ((target (current-buffer))
+        (previous (plist-get org-quickblog--ui-state :query))
+        (org-quickblog--search-posts (org-quickblog--get-posts))
+        accepted)
+    (unwind-protect
+        (let ((query
+               (minibuffer-with-setup-hook
+                   (lambda ()
+                     (add-hook
+                      'post-command-hook
+                      (lambda ()
+                        (let ((input (minibuffer-contents-no-properties)))
+                          (with-current-buffer target
+                            (setq org-quickblog--ui-state
+                                  (plist-put org-quickblog--ui-state :query
+                                             (unless (string-empty-p input) input)))
+                            (org-quickblog-refresh))))
+                      nil t))
+                 (read-string "Rechercher: " previous))))
+          (setq org-quickblog--ui-state
+                (plist-put org-quickblog--ui-state :query
+                           (unless (string-empty-p query) query))
+                accepted t))
+      (unless accepted
+        (setq org-quickblog--ui-state
+              (plist-put org-quickblog--ui-state :query previous)))
+      (when (buffer-live-p target)
+        (with-current-buffer target (org-quickblog-refresh))))))
 
 (defun org-quickblog-build-only ()
   "Construit le blog sans publier."

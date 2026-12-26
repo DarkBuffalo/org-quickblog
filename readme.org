@@ -36,6 +36,16 @@ dans ce manifeste et devenues obsolètes sont supprimées. Les fichiers inconnus
 du manifeste sont conservés. Les pages générées avant la création du manifeste
 ne sont pas supprimées automatiquement.
 
+* Interface
+Ouvrez =M-x org-quickblog=. La touche =/= filtre en direct les titres,
+noms de fichiers et tags. Validez avec Entrée ou annulez avec =C-g=.
+La touche =D= parcourt les vues tous les articles, brouillons et articles
+prêts. =f= filtre par tag et =F= efface tous les filtres. Les brouillons
+portent la mention « Brouillon » dans la liste.
+
+La touche =p= démarre le serveur de prévisualisation et ouvre le site dans
+le navigateur. Elle nécessite =simple-httpd=. La touche =v= est désactivée.
+
 
 * Project
 - [ ] comments (https://giscus.app/fr)
