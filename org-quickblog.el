@@ -54,6 +54,20 @@
   :type 'string
   :group 'org-quickblog)
 
+(defcustom org-quickblog-show-menu t
+  "Show the Transient menu when opening the Quickblog dashboard."
+  :type 'boolean
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-menu-style 'transient
+  "Menu style used when opening Quickblog.
+The value `ask' prompts for a style each time.  When
+`org-quickblog-show-menu' is nil, only the dashboard is shown."
+  :type '(choice (const :tag "Menu Transient" transient)
+                 (const :tag "Tableau de bord classique" dashboard)
+                 (const :tag "Demander à chaque ouverture" ask))
+  :group 'org-quickblog)
+
 (defcustom org-quickblog-description "Un blog créé avec Emacs et org-thtml"
   "Description du blog."
   :type 'string
@@ -887,13 +901,16 @@ N'hésitez pas à me contacter si vous avez des questions !
 
 
 ;;;###autoload
-(defun org-quickblog ()
-  "Ouvre l'interface org-quickblog."
+(defun org-quickblog (&optional no-menu)
+  "Ouvre l'interface org-quickblog.
+If NO-MENU is non-nil, do not display the Transient menu."
   (interactive)
   ;(org-quickblog-initialize)
   (switch-to-buffer (get-buffer-create org-quickblog--buffer-name))
   (org-quickblog-mode)
-  (org-quickblog-refresh))
+  (org-quickblog-refresh)
+  (when (and org-quickblog-show-menu (not no-menu))
+    (org-quickblog--open-menu-style)))
 
 (provide 'org-quickblog)
 

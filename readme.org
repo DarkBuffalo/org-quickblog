@@ -37,6 +37,10 @@ du manifeste sont conservés. Les pages générées avant la création du manife
 ne sont pas supprimées automatiquement.
 
 * Interface
+Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.
+Les dates, titres, tags et états ont des couleurs distinctes, personnalisables
+via les faces =org-quickblog-*-face=. Le tri reste accessible avec =s= et =S=.
+
 Ouvrez =M-x org-quickblog=. La touche =/= filtre en direct les titres,
 noms de fichiers et tags. Validez avec Entrée ou annulez avec =C-g=.
 La touche =D= parcourt les vues tous les articles, brouillons et articles
@@ -45,6 +49,27 @@ portent la mention « Brouillon » dans la liste.
 
 La touche =p= démarre le serveur de prévisualisation et ouvre le site dans
 le navigateur. Elle nécessite =simple-httpd=. La touche =v= est désactivée.
+
+** Menu Transient
+Le menu s'affiche à l'ouverture de =M-x org-quickblog=. Utilisez =m= depuis
+le tableau de bord ou =M-x org-quickblog-menu= pour le rouvrir.
+Le menu regroupe les actions par articles, navigation, affichage et site.
+Les touches =j= et =k= parcourent les articles depuis le menu. Le tri et
+les filtres peuvent être modifiés en gardant le menu ouvert.
+Le paquet Emacs =transient= est requis pour ce menu.
+Pour ouvrir uniquement le tableau de bord, configurez
+=(setq org-quickblog-show-menu nil)=.
+
+Vous pouvez aussi choisir le style avec =M= dans le tableau de bord ou
+dans le menu Transient. Ce choix reste actif pendant la session Emacs.
+Pour le conserver entre les sessions, configurez une des valeurs suivantes
+dans votre fichier d'initialisation.
+
+#+begin_src elisp
+  (setq org-quickblog-menu-style 'transient) ; menu groupé
+  ;; (setq org-quickblog-menu-style 'dashboard) ; tableau de bord seul
+  ;; (setq org-quickblog-menu-style 'ask) ; demander à chaque ouverture
+#+end_src
 
 
 * Project

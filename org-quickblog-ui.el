@@ -9,6 +9,11 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'tabulated-list)
+(require 'hl-line)
+
+(autoload 'org-quickblog-menu "org-quickblog-menu"
+  "Open the Quickblog Transient menu." t)
 
 ;; ========================================
 ;; Configuration UI
@@ -43,6 +48,21 @@
 (defface org-quickblog-draft-face
   '((t :inherit font-lock-warning-face))
   "Face pour les brouillons."
+  :group 'org-quickblog-ui)
+
+(defface org-quickblog-post-title-face
+  '((t :inherit font-lock-function-name-face))
+  "Face des titres d'articles."
+  :group 'org-quickblog-ui)
+
+(defface org-quickblog-tag-face
+  '((t :inherit font-lock-keyword-face))
+  "Face des tags."
+  :group 'org-quickblog-ui)
+
+(defface org-quickblog-ready-face
+  '((t :inherit success))
+  "Face des articles prêts."
   :group 'org-quickblog-ui)
 
 ;; ========================================
@@ -97,6 +117,10 @@
     (define-key map "b" #'org-quickblog-build-only)
 
     ;; Navigation
+    (define-key map "j" #'org-quickblog-next-post)
+    (define-key map "k" #'org-quickblog-previous-post)
+    (define-key map "m" #'org-quickblog-menu)
+    (define-key map "M" #'org-quickblog-select-menu-style)
     (define-key map "?" #'org-quickblog-help)
     (define-key map "q" #'org-quickblog-quit)
     map)
@@ -104,13 +128,24 @@
 
 ;; Clear the old preview binding when this file is reloaded.
 (define-key org-quickblog-mode-map "v" #'undefined)
+(define-key org-quickblog-mode-map "m" #'org-quickblog-menu)
+(define-key org-quickblog-mode-map "M" #'org-quickblog-select-menu-style)
+(define-key org-quickblog-mode-map "j" #'org-quickblog-next-post)
+(define-key org-quickblog-mode-map "k" #'org-quickblog-previous-post)
 
-(define-derived-mode org-quickblog-mode special-mode "QuickBlog"
+(define-derived-mode org-quickblog-mode tabulated-list-mode "QuickBlog"
   "Mode pour gérer un blog avec org-quickblog.
 
 \\{org-quickblog-mode-map}"
   (setq truncate-lines t)
   (setq buffer-read-only t)
+  (hl-line-mode 1)
+  (setq tabulated-list-format
+        [("Date" 14 nil) ("Titre" 40 nil) ("Tags" 22 nil) ("État" 12 nil)]
+        tabulated-list-padding 2
+        tabulated-list-printer #'org-quickblog--print-entry)
+  (setq mode-line-process '(:eval (org-quickblog--mode-line)))
+  (tabulated-list-init-header)
   (unless org-quickblog--ui-state
     (setq org-quickblog--ui-state
           (list :sort-method org-quickblog-sort-method
@@ -124,12 +159,16 @@
 (defun org-quickblog-refresh ()
   "Rafraîchit la liste des posts."
   (interactive)
-  (let ((inhibit-read-only t)
-        (selected (get-text-property (point) 'org-quickblog-file)))
-    (erase-buffer)
-    (org-quickblog--insert-header)
+  (let* ((inhibit-read-only t)
+         (selected (get-text-property (point) 'org-quickblog-file))
+         (posts (org-quickblog--filter-posts
+                 (org-quickblog--sort-posts
+                  (copy-sequence (or org-quickblog--search-posts
+                                     (org-quickblog--get-posts)))))))
+    (setq tabulated-list-entries (mapcar #'org-quickblog--entry posts))
+    (tabulated-list-print)
+    (goto-char (point-min))
     (let ((first (point)))
-      (org-quickblog--insert-posts)
       (goto-char first)
       (when selected
         (while (and (not (eobp))
@@ -137,34 +176,47 @@
           (forward-line 1))
         (when (eobp) (goto-char first))))))
 
-(defun org-quickblog--insert-header ()
-  "Insère l'en-tête."
-  (insert (propertize "Org QuickBlog\n" 'face 'org-quickblog-title-face))
-  (insert (format "Blog: %s\n" org-quickblog-title))
-  (insert (format "Directory: %s\n" org-quickblog-base-directory))
-  (insert "\n")
-  (insert "Commandes: n-nouveau e-éditer d-supprimer p-prévisualisation P-publier s-trier /-rechercher\n")
-  (insert "           D-état f-tag F-effacer les filtres q-quitter\n")
-  (when-let* ((query (plist-get org-quickblog--ui-state :query)))
-    (insert (format "Recherche: %s\n" query)))
-  (when-let* ((draft (plist-get org-quickblog--ui-state :filter-draft)))
-    (insert (format "État: %s\n" (if (eq draft 'draft) "brouillons" "prêts"))))
-  (when-let* ((tag (plist-get org-quickblog--ui-state :filter-tag)))
-    (insert (format "Tag: %s\n" tag)))
-  (insert (make-string 80 ?─) "\n")
-  (insert (format "%-12s %-40s %-20s %s\n" "Date" "Titre" "Tags" "État"))
-  (insert (make-string 80 ?─) "\n"))
+(defun org-quickblog--print-entry (id columns)
+  "Print a tabulated row and retain its file for dashboard commands."
+  (let ((start (point)))
+    (tabulated-list-print-entry id columns)
+    (put-text-property start (point) 'org-quickblog-file id)))
 
-(defun org-quickblog--insert-posts ()
-  "Insère la liste des posts."
-  (let ((posts (copy-sequence
-                (or org-quickblog--search-posts (org-quickblog--get-posts)))))
-    (setq posts (org-quickblog--sort-posts posts))
-    (setq posts (org-quickblog--filter-posts posts))
-    (if posts
-        (dolist (post posts)
-          (org-quickblog--insert-post-line post))
-      (insert "\nAucun post trouvé. Appuyez sur 'n' pour créer un nouveau post.\n"))))
+(defun org-quickblog--entry (post)
+  "Return a tabulated-list entry for POST."
+  (let ((draft (plist-get post :draft)))
+    (list (plist-get post :file)
+          (vector
+           (propertize (or (plist-get post :date) "—") 'face 'org-quickblog-date-face)
+           (propertize (or (plist-get post :title) "Sans titre") 'face 'org-quickblog-post-title-face)
+           (propertize (mapconcat #'identity (plist-get post :tags) ", ") 'face 'org-quickblog-tag-face)
+           (propertize (if draft "Brouillon" "Prêt")
+                       'face (if draft 'org-quickblog-draft-face 'org-quickblog-ready-face))))))
+
+(defun org-quickblog--mode-line ()
+  "Describe shortcuts and active filters outside the navigable rows."
+  (let ((state org-quickblog--ui-state))
+    (format "  %s | m Menu · j/k Navigation · n Nouveau · e Ouvrir · d Supprimer · p Aperçu · P Publier · b Construire · / Recherche · f Tag · D État · F Effacer · s Tri · S Inverser · g/r Actualiser · M Style · ? Aide · q Quitter%s%s%s"
+            org-quickblog-title
+            (if (plist-get state :query) (format " | /%s" (plist-get state :query)) "")
+            (if (plist-get state :filter-tag) (format " | #%s" (plist-get state :filter-tag)) "")
+            (if (plist-get state :filter-draft)
+                (if (eq (plist-get state :filter-draft) 'draft) " | Brouillons" " | Prêts")
+              ""))))
+
+(defun org-quickblog-next-post ()
+  "Move to the next dashboard post."
+  (interactive)
+  (let ((start (point)))
+    (forward-line 1)
+    (unless (get-text-property (point) 'org-quickblog-file) (goto-char start))))
+
+(defun org-quickblog-previous-post ()
+  "Move to the previous dashboard post."
+  (interactive)
+  (let ((start (point)))
+    (forward-line -1)
+    (unless (get-text-property (point) 'org-quickblog-file) (goto-char start))))
 
 (defun org-quickblog--get-posts ()
   "Récupère la liste des posts avec métadonnées."
@@ -227,25 +279,32 @@
                             " ")))))
      posts)))
 
-(defun org-quickblog--insert-post-line (post)
-  "Insère une ligne pour POST."
-  (let ((date (or (plist-get post :date) ""))
-        (title (or (plist-get post :title) "Sans titre"))
-        (tags (mapconcat 'identity (plist-get post :tags) ", "))
-        (file (plist-get post :file)))
-    (insert (propertize
-            (format "%-12s %-40s %-20s %s\n"
-                   (if (string= date "") "—" date)
-                   (truncate-string-to-width title 40)
-                   (truncate-string-to-width tags 20)
-                   (if (plist-get post :draft)
-                       (propertize "Brouillon" 'face 'org-quickblog-draft-face)
-                     "Prêt"))
-            'org-quickblog-file file))))
-
 ;; ========================================
 ;; Commandes UI
 ;; ========================================
+
+(defun org-quickblog--read-menu-style (&optional include-ask)
+  "Read a menu style, optionally including the ask setting."
+  (let* ((styles (append '(("Transient" . transient) ("Tableau de bord" . dashboard))
+                         (when include-ask '(("Demander à chaque ouverture" . ask)))))
+         (choice (completing-read "Style du menu : " styles nil t)))
+    (cdr (assoc choice styles))))
+
+(defun org-quickblog--open-menu-style ()
+  "Display the configured menu style in the current dashboard."
+  (let ((style (if (eq org-quickblog-menu-style 'ask)
+                   (org-quickblog--read-menu-style)
+                 org-quickblog-menu-style)))
+    (when (eq style 'transient)
+      (org-quickblog-menu))))
+
+(defun org-quickblog-select-menu-style (style)
+  "Choose STYLE for this Emacs session and display it."
+  (interactive (list (org-quickblog--read-menu-style t)))
+  (setq org-quickblog-menu-style style)
+  (unless (derived-mode-p 'org-quickblog-mode)
+    (org-quickblog t))
+  (org-quickblog--open-menu-style))
 
 (defun org-quickblog-preview-selected ()
   "Prévisualise l'article de la ligne courante."
