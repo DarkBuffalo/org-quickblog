@@ -15,10 +15,8 @@
 
 (defun org-quickblog--install-feature-assets ()
   "Copy bundled assets without overwriting blog customizations."
-  (dolist (asset (append '(("quickblog-features.css" . "css/quickblog-features.css")
-                           ("quickblog-features.js" . "js/quickblog-features.js"))
-                         (when (org-quickblog--builtin-denden-p)
-                           '(("denden-theme.css" . "css/denden-theme.css")))))
+  (dolist (asset '(("quickblog-features.css" . "css/quickblog-features.css")
+                   ("quickblog-features.js" . "js/quickblog-features.js")))
     (let ((content (cdr (assoc (car asset) org-quickblog--bundled-assets)))
           (target (expand-file-name (cdr asset) org-quickblog-base-directory)))
       (unless (or (file-exists-p target) (file-symlink-p target))
@@ -165,9 +163,6 @@ ROOT is the relative path from the current page to the site root."
                         (org-quickblog--output-name (org-quickblog--card-name source))))
              (head (concat "<!-- qb-head-start -->\n"
                            (org-quickblog--mathjax-script html)
-                           (if (org-quickblog--builtin-denden-p)
-                               (concat "<link rel=\"stylesheet\" href=\"" root "css/denden-theme.css\">\n")
-                             "")
                            "<link rel=\"stylesheet\" href=\"" root "css/quickblog-features.css\">\n"
                            "<script defer src=\"" root "js/quickblog-features.js\"></script>\n"
                            "<link rel=\"canonical\" href=\"" (org-quickblog--escape url) "\">\n"
@@ -180,15 +175,6 @@ ROOT is the relative path from the current page to the site root."
                            "<!-- qb-head-end -->\n"))
              (nav (concat "<!-- qb-nav-start -->" (org-quickblog--navigation-html root)
                           "<!-- qb-nav-end -->")))
-        (when (org-quickblog--builtin-denden-p)
-          (setq html
-                (replace-regexp-in-string
-                 "\\(<a class=\"site-title\"[^>]*>\\)[^<]*"
-                 (lambda (match)
-                   ;; Replacement callbacks receive the matched substring.
-                   (concat (substring match 0 (1+ (string-search ">" match)))
-                           (org-quickblog--escape org-quickblog-title)))
-                 html t t)))
         (when (string-match-p "</head>" html)
           (setq html (replace-regexp-in-string "</head>" (concat head "</head>") html t t)))
         (cond

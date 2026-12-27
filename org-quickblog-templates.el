@@ -17,13 +17,9 @@
            (directory (expand-file-name name base)))
       (unless (string-match-p "\\`[[:alnum:]_-]+\\'" name)
         (error "Invalid Quickblog theme name: %s" name))
-      (when (or (not (memq org-quickblog-theme '(denden classic)))
+      (when (or (not (eq org-quickblog-theme 'classic))
                 (file-directory-p directory))
         directory))))
-
-(defun org-quickblog--builtin-denden-p ()
-  "Return non-nil when using the bundled Denden stylesheet."
-  (and (eq org-quickblog-theme 'denden) (not (org-quickblog--theme-directory))))
 
 (defun org-quickblog--template-roots ()
   "Return template roots in override order."

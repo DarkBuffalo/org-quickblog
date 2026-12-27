@@ -88,10 +88,9 @@ Nil désactive son ajout automatique.  Une URL locale est également possible."
   :type '(repeat (cons string string))
   :group 'org-quickblog)
 
-(defcustom org-quickblog-theme 'denden
-  "Website theme.  Use denden, classic, or a theme directory name as a symbol."
-  :type '(choice (const :tag "Denden / Modus Vivendi" denden)
-                 (const :tag "Quickblog classique" classic)
+(defcustom org-quickblog-theme 'classic
+  "Website theme.  Use classic or a theme directory name as a symbol."
+  :type '(choice (const :tag "Quickblog classique" classic)
                  (symbol :tag "Thème personnalisé"))
   :group 'org-quickblog)
 
@@ -349,17 +348,10 @@ Signals a user error if something is misconfigured."
   "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\"><h1>{{title}}</h1>{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
 
 (defun org-quickblog--template-with-color-scheme (template)
-  "Add color-scheme metadata and Denden's microformat classes to TEMPLATE."
-  (let ((result (replace-regexp-in-string
-                 "</head>" "<meta name=\"color-scheme\" content=\"light dark\"></head>"
-                 template t t)))
-    (when (org-quickblog--builtin-denden-p)
-      (dolist (pair '(("class=\"page\"" . "class=\"page h-entry\"")
-                      ("class=\"post\"" . "class=\"post h-entry\"")
-                      ("class=\"post-title\"" . "class=\"post-title p-name\"")
-                      ("class=\"post-content\"" . "class=\"post-content e-content\"")))
-        (setq result (string-replace (car pair) (cdr pair) result))))
-    result))
+  "Add color-scheme metadata to TEMPLATE."
+  (replace-regexp-in-string
+   "</head>" "<meta name=\"color-scheme\" content=\"light dark\"></head>"
+   template t t))
 
 ;; ========================================
 ;; Configuration org-publish avec org-thtml
@@ -1172,14 +1164,15 @@ N'hésitez pas à me contacter si vous avez des questions !
                    (file-in-directory-p file org-quickblog-publish-directory))
           (delete-file file))))))
 
-(defun org-quickblog--write-manifest (file signature outputs)
-  "Atomically save SIGNATURE and OUTPUTS to FILE."
+(defun org-quickblog--write-manifest (file signature outputs recent-signature)
+  "Atomically save SIGNATURE, OUTPUTS and RECENT-SIGNATURE to FILE."
   (let ((temporary (make-temp-file
                     (expand-file-name ".quickblog-manifest-" org-quickblog-publish-directory))))
     (unwind-protect
         (progn
           (with-temp-file temporary
             (insert (json-encode `((signature . ,signature)
+                                   (recent-signature . ,recent-signature)
                                    (outputs . ,(vconcat outputs))))))
           (rename-file temporary file t))
       (when (file-exists-p temporary) (delete-file temporary)))))
@@ -1273,6 +1266,13 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
          (org-quickblog--feed-output "feed.xml")
          (org-quickblog--output-aliases nil)
          (signature (org-quickblog--build-signature))
+         (recent-signature
+          (secure-hash
+           'sha256
+           (prin1-to-string
+            (mapcar #'org-quickblog--parse-post
+                    (org-publish-get-base-files
+                     (assoc "org-quickblog-posts" org-publish-project-alist))))))
          (html-outputs (org-quickblog--html-outputs))
          (indexes (when org-quickblog-generate-indexes (org-quickblog--generated-indexes)))
          (features (org-quickblog--feature-outputs))
@@ -1302,7 +1302,8 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
     (let ((org-publish-use-timestamps-flag t))
       (org-publish-project "org-quickblog" rebuild))
     ;; The home page may depend on posts even when index.org is unchanged.
-    (unless rebuild
+    (when (and (not rebuild)
+               (not (equal recent-signature (alist-get 'recent-signature manifest))))
       (let ((org-publish-use-timestamps-flag nil))
         (org-publish-file (expand-file-name "index.org" org-quickblog-base-directory)
                           (assoc "org-quickblog-index" org-publish-project-alist) t)))
@@ -1316,7 +1317,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
                       outputs)
       (error "Quickblog: some expected HTML files were not generated"))
     (org-quickblog--remove-obsolete (alist-get 'outputs manifest) outputs)
-    (org-quickblog--write-manifest manifest-file signature outputs))
+    (org-quickblog--write-manifest manifest-file signature outputs recent-signature))
   (message "Blog publié dans %s" org-quickblog-publish-directory))
 
 ;;;###autoload

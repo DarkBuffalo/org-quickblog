@@ -182,7 +182,7 @@ du thème déclenche une reconstruction.
 
 Si un blog possède déjà ses templates, ils restent prioritaires. Pour utiliser
 les modèles du thème, sauvegardez puis déplacez les anciens fichiers que vous
-souhaitez remplacer. =denden= et =classic= restent disponibles sans dossier
+souhaitez remplacer. =classic= reste disponible sans dossier
 de thème externe.
 Les fichiers CSS et JS de fonctionnalités sont copiés dans =css/= et =js/=
 uniquement s'ils n'existent pas déjà.
@@ -196,22 +196,10 @@ prévisualisation grâce à =build-version.txt=. Lancez =M-x org-quickblog-lint=
 pour vérifier les titres, les attributs alt et les liens locaux. Cette
 vérification couvre des problèmes courants et peut produire des faux positifs.
 
-** Thème Denden
-Le thème par défaut adapte le site d'exemple de
-[[https://github.com/idlip/denden][Denden]], avec une colonne de lecture,
-une navigation sobre et les couleurs Modus Vivendi. La feuille de style
-adaptée conserve la licence MIT de Denden dans son en-tête.
-Le mode clair/sombre et la palette de recherche restent disponibles.
-
-Pour revenir au style Quickblog classique, configurez
-=(setq org-quickblog-theme 'classic)=. Une entrée de
-=org-quickblog-bloglist= peut aussi définir =(theme . denden)= ou
-=(theme . classic)=. La publication applique le thème sans écraser les
-templates HTML personnalisés. Les nouveaux templates utilisent les
-microformats de l'exemple Denden.
-
-Personnalisez =css/denden-theme.css= dans le répertoire du blog si besoin.
-La feuille est créée uniquement lorsqu'elle est absente.
+** Thème par défaut
+Le thème =classic= est utilisé par défaut. Pour sélectionner un thème externe,
+configurez par exemple =(setq org-quickblog-theme 'papermod)= avec le
+répertoire des thèmes approprié.
 
 * Interface
 Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.
