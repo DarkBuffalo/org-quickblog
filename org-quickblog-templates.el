@@ -5,27 +5,45 @@
 (require 'subr-x)
 
 (defvar org-quickblog--template-stack nil)
+(defconst org-quickblog--package-directory
+  (file-name-directory (or load-file-name buffer-file-name))
+  "Directory containing the Quickblog Lisp files.")
 
 (defun org-quickblog--theme-directory ()
   "Return the selected external theme directory, if any."
   (when org-quickblog-theme
     (let* ((name (symbol-name org-quickblog-theme))
+           (local (expand-file-name "themes" org-quickblog-base-directory))
+           (sibling (expand-file-name "../quickblog-themes" org-quickblog--package-directory))
            (base (or (and org-quickblog-themes-directory
                           (expand-file-name org-quickblog-themes-directory
                                             org-quickblog-base-directory))
-                     (expand-file-name "themes" org-quickblog-base-directory)))
+                     (and (file-directory-p (expand-file-name name local)) local)
+                     (and (file-directory-p sibling) sibling)
+                     local))
            (directory (expand-file-name name base)))
       (unless (string-match-p "\\`[[:alnum:]_-]+\\'" name)
         (error "Invalid Quickblog theme name: %s" name))
-      (when (or (not (eq org-quickblog-theme 'classic))
-                (file-directory-p directory))
-        directory))))
+      directory)))
 
 (defun org-quickblog--template-roots ()
   "Return template roots in override order."
   (let ((theme (org-quickblog--theme-directory)))
     (delq nil (list (expand-file-name "templates" org-quickblog-base-directory)
                     (and theme (expand-file-name "templates" theme))))))
+
+(defun org-quickblog--require-theme ()
+  "Check that the selected external theme is installed."
+  (let ((theme (org-quickblog--theme-directory)))
+    (unless (and theme (file-directory-p (expand-file-name "templates" theme)))
+      (user-error "Thème externe introuvable : %s. Configurez org-quickblog-themes-directory"
+                  (or theme "aucun thème sélectionné")))
+    (dolist (name (append '("index.html" "post.html" "page.html")
+                          (when org-quickblog-generate-indexes
+                            '("archives.html" "tags.html" "tag.html"))))
+      (unless (org-quickblog--resolve-template name t)
+        (user-error "Modèle requis absent du thème %s : %s" theme name)))
+    theme))
 
 (defun org-quickblog--resolve-template (name &optional noerror)
   "Find relative template NAME in the blog, then in its theme.

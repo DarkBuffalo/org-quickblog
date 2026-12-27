@@ -5,7 +5,7 @@
 
 
 * Installation
-Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]] et ajoutez son répertoire à =load-path=. La prévisualisation locale est optionnelle et requiert le paquet Emacs =simple-httpd=.
+Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]] et ajoutez son répertoire à =load-path=. Installez également le dépôt des thèmes =quickblog-themes=. La prévisualisation locale est optionnelle et requiert le paquet Emacs =simple-httpd=.
 
 #+begin_src elisp
   (use-package org-quickblog
@@ -13,6 +13,8 @@ Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml
                :repo "darkbuffalo/org-quickblog"
                :files ("*.el"))
     :custom
+    (org-quickblog-themes-directory "~/quickblog-themes/")
+    (org-quickblog-theme 'papermod)
     (org-quickblog-base-directory "~/mon-blog/")
     (org-quickblog-publish-directory "~/mon-blog-public/")
     (org-quickblog-url "your root url")
@@ -121,85 +123,44 @@ acceptent ={{title}}=, ={{site-title}}=, ={{contents}}=, ={{root}}= et les
 inclusions comme ={{:include "header.html"}}= et ={{:include "footer.html"}}=.
 Lors de la publication, ces pages utilisent le moteur org-thtml, avec ses
 inclusions, conditions et expressions Lisp.
-Exécutez =M-x org-quickblog-create-templates= pour créer les modèles manquants.
+Exécutez =M-x org-quickblog-create-templates= pour copier les modèles du thème dans le blog et les personnaliser.
 Les fichiers existants sont conservés. Ajoutez =("Tags" . "tags.html")=
 à =org-quickblog-navigation= pour afficher un lien vers la liste des tags.
 
-** Thèmes et partials
-Un blog peut utiliser un thème dans =themes/<nom>/=. Le thème contient
-=templates/= et, si nécessaire, =css/=, =js/= ou des images. Un exemple
-complet se trouve dans =examples/themes/minimal/=.
-
-Copiez cet exemple dans =themes/minimal/= du blog, puis sélectionnez-le
-dans la configuration du blog.
+** Thèmes externes
+Quickblog utilise un thème externe. =papermod= est sélectionné par défaut.
+Installez le dépôt =quickblog-themes= et indiquez son chemin si nécessaire.
 
 #+begin_src elisp
-  ("Technique"
-   (base-directory . "~/Dropbox/Org/site/newblog/")
-   (publish-directory . "~/Documents/www/newblog/")
-   (theme . minimal))
+  (setq org-quickblog-themes-directory "~/quickblog-themes/"
+        org-quickblog-theme 'papermod)
 #+end_src
 
-Pour partager les thèmes entre plusieurs blogs, définissez
-=org-quickblog-themes-directory= ou la clé =themes-directory= de chaque blog.
-Un chemin relatif est résolu depuis le répertoire du blog.
+Sans chemin explicite, Quickblog cherche le thème dans =themes/<nom>/=
+du blog, puis dans le dépôt voisin =quickblog-themes/= du paquet Lisp.
+Un thème absent ou incomplet provoque une erreur à la publication.
+Chaque thème contient =templates/= et peut fournir =css/=, =js/=
+et des images.
 
-#+begin_src elisp
-  (theme . minimal)
-  (themes-directory . "~/Dropbox/Org/quickblog-themes/")
-#+end_src
+Les modèles du blog dans =templates/= ont priorité sur ceux du thème,
+y compris pour les partials. Une inclusion est relative au fichier qui la
+contient. Par exemple, créez =templates/partials/menu.html= pour remplacer
+uniquement ce partial. ={{root}}= désigne le chemin relatif vers la racine.
 
-Exemple d'arborescence du thème
+=M-x org-quickblog-create-templates= copie les modèles manquants du thème
+dans le blog. Les fichiers existants sont conservés. Une fois copiés, ces
+modèles locaux restent prioritaires lors des changements de thème.
+Les ressources locales du blog restent également prioritaires.
+Les changements de thème déclenchent une reconstruction.
 
-#+begin_example
-  minimal/
-  ├── templates/
-  │   ├── index.html
-  │   ├── post.html
-  │   ├── page.html
-  │   ├── archives.html
-  │   ├── tags.html
-  │   ├── tag.html
-  │   └── partials/
-  │       ├── base.html
-  │       ├── article.html
-  │       ├── head.html
-  │       ├── header.html
-  │       ├── menu.html
-  │       └── footer.html
-  └── css/
-      └── minimal.css
-#+end_example
-
-Les templates du blog dans =templates/= ont priorité sur ceux du thème,
-y compris pour les partials. Par exemple, =templates/partials/menu.html=
-remplace uniquement le menu du thème. Les inclusions org-thtml sont relatives
-au fichier qui les contient. ={{root}}= reste le chemin vers la racine du site.
-
-Les ressources du blog ont priorité sur les fichiers du thème de même chemin.
-Quickblog publie les ressources du thème avec celles du blog. Une modification
-du thème déclenche une reconstruction.
-
-Si un blog possède déjà ses templates, ils restent prioritaires. Pour utiliser
-les modèles du thème, sauvegardez puis déplacez les anciens fichiers que vous
-souhaitez remplacer. =classic= reste disponible sans dossier
-de thème externe.
-Les fichiers CSS et JS de fonctionnalités sont copiés dans =css/= et =js/=
-uniquement s'ils n'existent pas déjà.
-Les ressources sont intégrées à =org-quickblog-assets.el= pour fonctionner
-avec les installations qui ne copient que les fichiers Lisp. Après une
-modification des sources dans =assets/=, régénérez ce fichier avec
+Pour les fonctionnalités communes, Quickblog installe les fichiers CSS et
+JavaScript uniquement s'ils sont absents. Après modification des sources
+dans =assets/=, régénérez =org-quickblog-assets.el= avec
 =python scripts/update-bundled-assets.py=.
 
-Le navigateur local se recharge après une reconstruction du serveur de
-prévisualisation grâce à =build-version.txt=. Lancez =M-x org-quickblog-lint=
-pour vérifier les titres, les attributs alt et les liens locaux. Cette
-vérification couvre des problèmes courants et peut produire des faux positifs.
-
-** Thème par défaut
-Le thème =classic= est utilisé par défaut. Pour sélectionner un thème externe,
-configurez par exemple =(setq org-quickblog-theme 'papermod)= avec le
-répertoire des thèmes approprié.
+Le navigateur local se recharge après une reconstruction grâce à
+=build-version.txt=. Lancez =M-x org-quickblog-lint= pour vérifier les titres,
+les attributs alt et les liens locaux.
 
 * Interface
 Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.

@@ -78,9 +78,7 @@ Only header and footer includes are supported for generated pages."
                    marker
                    (org-quickblog--render-template
                     (org-quickblog--template-source
-                     name (if (equal name "header.html")
-                              (org-quickblog-create-template-header)
-                            (org-quickblog-create-template-footer)))
+                     name "")
                     (cons (cons "title" (org-quickblog--escape org-quickblog-title))
                           (assoc-delete-all "title" (copy-sequence values)))
                     (1+ (or depth 0)))
@@ -115,7 +113,8 @@ Only header and footer includes are supported for generated pages."
               t)
       (org-quickblog--render-template
        (org-quickblog--template-source
-        (or template-name "archives.html") (org-quickblog-create-template-index-list))
+        (or template-name "archives.html")
+        "<!doctype html><html><head><title>{{title}}</title></head><body><h1>{{title}}</h1>{{contents}}</body></html>")
        (list (cons "title" (org-quickblog--escape title))
              (cons "site-title" (org-quickblog--escape org-quickblog-title))
              (cons "contents" body) (cons "root" root))))))

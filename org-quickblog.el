@@ -88,15 +88,14 @@ Nil désactive son ajout automatique.  Une URL locale est également possible."
   :type '(repeat (cons string string))
   :group 'org-quickblog)
 
-(defcustom org-quickblog-theme 'classic
-  "Website theme.  Use classic or a theme directory name as a symbol."
-  :type '(choice (const :tag "Quickblog classique" classic)
-                 (symbol :tag "Thème personnalisé"))
+(defcustom org-quickblog-theme 'papermod
+  "External website theme, named by its directory as a symbol."
+  :type 'symbol
   :group 'org-quickblog)
 
 (defcustom org-quickblog-themes-directory nil
-  "Directory containing shared themes, or nil for the blog's themes directory."
-  :type '(choice (const :tag "Dans le blog" nil) directory)
+  "Directory containing shared themes, or nil for automatic discovery."
+  :type '(choice (const :tag "Détection automatique" nil) directory)
   :group 'org-quickblog)
 
 (defcustom org-quickblog-menu-style 'transient
@@ -312,48 +311,6 @@ Signals a user error if something is misconfigured."
   (org-quickblog-setup-project))
 
 ;; ========================================
-;; Templates HTML
-;; ========================================
-
-(defun org-quickblog-create-template-header ()
-  "Create the shared header template."
-  "<header class=\"site-header\"><a class=\"site-title\" href=\"{{root}}index.html\">{{org-quickblog-title}}</a>{{:include \"navigation.html\"}}</header>")
-
-(defun org-quickblog-create-template-footer ()
-  "Create the shared footer template."
-  "<footer class=\"site-footer\"><div class=\"container\">© {{format-time-string \"%Y\"}} {{site-url}}</div></footer>")
-
-(defun org-quickblog-create-template-base ()
-  "Create the page template."
-  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
-
-(defun org-quickblog-create-template-post ()
-  "Create the post template."
-  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"post\"><header class=\"post-header\"><h1 class=\"post-title\">{{title}}</h1>{{:if date}}<p class=\"post-meta\">Publié le {{format-time-string \"%d/%m/%Y\" date}}</p>{{:endif}}</header><div class=\"post-content\">{{contents}}</div></article></main>{{:include \"footer.html\"}}</body></html>")
-
-(defun org-quickblog-create-template-index ()
-  "Create the index template."
-  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"css/style.css\"><link rel=\"stylesheet\" href=\"css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
-
-(defun org-quickblog-create-template-navigation ()
-  "Return the default website navigation template."
-  "<nav class=\"quickblog-navigation\" aria-label=\"Navigation principale\" data-qb-index=\"{{(org-quickblog--output-name \"search-index.json\")}}\" data-qb-version=\"{{(org-quickblog--output-name \"build-version.txt\")}}\">{{:each (org-quickblog-template-navigation root)}}{{:include \"navigation-link.html\"}}{{:endeach}} <button type=\"button\" data-qb-search>Recherche</button> <label>Thème <select data-qb-theme><option value=\"system\">Système</option><option value=\"light\">Clair</option><option value=\"dark\">Sombre</option></select></label></nav>")
-
-(defun org-quickblog-create-template-navigation-link ()
-  "Return the default navigation link template."
-  "<a href=\"{{(plist-get item :url)}}\">{{(plist-get item :title)}}</a>")
-
-(defun org-quickblog-create-template-index-list ()
-  "Return the default template for generated lists."
-  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\"><h1>{{title}}</h1>{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
-
-(defun org-quickblog--template-with-color-scheme (template)
-  "Add color-scheme metadata to TEMPLATE."
-  (replace-regexp-in-string
-   "</head>" "<meta name=\"color-scheme\" content=\"light dark\"></head>"
-   template t t))
-
-;; ========================================
 ;; Configuration org-publish avec org-thtml
 ;; ========================================
 
@@ -380,6 +337,7 @@ Signals a user error if something is misconfigured."
 (defun org-quickblog-setup-project ()
   "Configure le projet org-publish avec org-thtml."
   (org-quickblog--require-org-thtml)
+  (org-quickblog--require-theme)
   (when-let ((theme (org-quickblog--theme-directory)))
     (unless (file-directory-p (expand-file-name "templates" theme))
       (user-error "Quickblog theme templates directory not found: %s" theme)))
@@ -599,313 +557,20 @@ Signals a user error if something is misconfigured."
 
 ;;;###autoload
 (defun org-quickblog-create-templates ()
-  "Crée les fichiers templates HTML."
+  "Copy missing templates from the selected theme into the blog for overrides."
   (interactive)
-  (let ((template-dir (expand-file-name "templates" org-quickblog-base-directory)))
-    ;; Template de footer
-    (org-quickblog--with-new-file (expand-file-name "header.html" template-dir)
-      (insert (org-quickblog-create-template-header)))
-
-    ;; Template de footer
-    (org-quickblog--with-new-file (expand-file-name "footer.html" template-dir)
-      (insert (org-quickblog-create-template-footer)))
-
-    ;; Template de base/page
-    (org-quickblog--with-new-file (expand-file-name "page.html" template-dir)
-      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-base))))
-
-    ;; Template pour les posts
-    (org-quickblog--with-new-file (expand-file-name "post.html" template-dir)
-      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-post))))
-
-    ;; Template pour l'index
-    (org-quickblog--with-new-file (expand-file-name "index.html" template-dir)
-      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-index))))
-
-    ;; Generated navigation and list pages use separate, editable templates.
-    (org-quickblog--with-new-file (expand-file-name "navigation.html" template-dir)
-      (insert (org-quickblog-create-template-navigation)))
-    (org-quickblog--with-new-file (expand-file-name "navigation-link.html" template-dir)
-      (insert (org-quickblog-create-template-navigation-link)))
-    (dolist (name '("archives.html" "tag.html" "tags.html"))
-      (org-quickblog--with-new-file (expand-file-name name template-dir)
-        (insert (org-quickblog--template-with-color-scheme
-                 (org-quickblog-create-template-index-list)))))
-
-    (message "Templates créés dans %s" template-dir)))
-
-;;;###autoload
-(defun org-quickblog-create-css ()
-  "Crée les fichiers CSS de base."
-  (interactive)
-  (let ((css-dir (expand-file-name "css" org-quickblog-base-directory)))
-    ;; CSS principal
-    (org-quickblog--with-new-file (expand-file-name "style.css" css-dir)
-      (insert "/* CSS Principal du Blog */
-:root {
-  --primary-color: #2c3e50;
-  --secondary-color: #3498db;
-  --text-color: #333;
-  --bg-color: #f5f5f5;
-  --white: #ffffff;
-  --gray-light: #e0e0e0;
-  --gray: #666;
-  --max-width: 800px;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'Fira Code', 'Monaco', 'Courier New', monospace;
-}
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: var(--font-sans);
-  line-height: 1.6;
-  color: var(--text-color);
-  background: var(--bg-color);
-}
-
-.container {
-  max-width: var(--max-width);
-  margin: 0 auto;
-  padding: 0 20px;
-}
-
-/* Header & Navigation */
-.site-header {
-  background: var(--white);
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
-
-.navbar {
-  padding: 1rem 0;
-}
-
-.navbar .container {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.site-title {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: var(--primary-color);
-  text-decoration: none;
-}
-
-.menu-toggle {
-  display: none;
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  cursor: pointer;
-}
-
-.nav-menu {
-  display: flex;
-  list-style: none;
-  gap: 2rem;
-}
-
-.nav-menu a {
-  color: var(--text-color);
-  text-decoration: none;
-  transition: color 0.3s;
-}
-
-.nav-menu a:hover {
-  color: var(--secondary-color);
-}
-
-/* Hero Section */
-.hero {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  color: var(--white);
-}
-
-.hero-content {
-  padding: 3rem 0;
-  text-align: center;
-}
-
-.hero-content h1 {
-  font-size: 2.5rem;
-  margin-bottom: 1rem;
-}
-
-/* Main Content */
-main {
-  min-height: 60vh;
-  padding: 2rem 0;
-}
-
-/* Posts */
-.post, .page {
-  background: var(--white);
-  border-radius: 8px;
-  padding: 2rem;
-  margin-bottom: 2rem;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-
-.post-header {
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 2px solid var(--gray-light);
-}
-
-.post-title {
-  color: var(--primary-color);
-  margin-bottom: 0.5rem;
-}
-
-.post-meta {
-  color: var(--gray);
-  font-size: 0.9rem;
-}
-
-.post-meta time {
-  font-weight: 500;
-}
-
-.post-content {
-  margin: 2rem 0;
-}
-
-.post-content h2 {
-  margin-top: 2rem;
-  margin-bottom: 1rem;
-  color: var(--primary-color);
-}
-
-.post-content h3 {
-  margin-top: 1.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.post-content p {
-  margin-bottom: 1rem;
-}
-
-.post-content ul, .post-content ol {
-  margin-left: 2rem;
-  margin-bottom: 1rem;
-}
-
-.post-content blockquote {
-  border-left: 4px solid var(--secondary-color);
-  padding-left: 1rem;
-  margin: 1rem 0;
-  font-style: italic;
-  color: var(--gray);
-}
-
-/* Tags */
-.tags {
-  display: inline-flex;
-  gap: 0.5rem;
-  margin-left: 1rem;
-}
-
-.tag {
-  background: var(--gray-light);
-  padding: 0.2rem 0.6rem;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  text-decoration: none;
-  color: var(--text-color);
-  transition: background 0.3s;
-}
-
-.tag:hover {
-  background: var(--secondary-color);
-  color: var(--white);
-}
-
-/* Footer */
-.site-footer {
-  background: var(--primary-color);
-  color: var(--white);
-  text-align: center;
-  padding: 2rem 0;
-  margin-top: 3rem;
-}
-
-.site-footer a {
-  color: var(--white);
-  text-decoration: underline;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .menu-toggle {
-    display: block;
-  }
-
-  .nav-menu {
-    display: none;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--white);
-    flex-direction: column;
-    padding: 1rem;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  }
-
-  .nav-menu.active {
-    display: flex;
-  }
-
-  .hero-content h1 {
-    font-size: 2rem;
-  }
-}
-"))
-
-    ;; CSS pour le code
-    (org-quickblog--with-new-file (expand-file-name "code.css" css-dir)
-      (insert "/* Styles pour les blocs de code */
-pre.src {
-  background: #2d2d2d;
-  color: #f8f8f2;
-  padding: 1rem;
-  border-radius: 6px;
-  overflow-x: auto;
-  margin: 1rem 0;
-}
-
-code {
-  background: #f0f0f0;
-  padding: 0.2rem 0.4rem;
-  border-radius: 3px;
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-}
-
-pre.src code {
-  background: none;
-  padding: 0;
-}
-
-/* Syntax highlighting */
-.org-keyword { color: #ff79c6; font-weight: bold; }
-.org-string { color: #f1fa8c; }
-.org-comment { color: #6272a4; font-style: italic; }
-.org-function-name { color: #50fa7b; }
-.org-variable-name { color: #8be9fd; }
-.org-type { color: #bd93f9; }
-.org-constant { color: #ff5555; }
-"))
-    (message "CSS créés dans %s" css-dir)))
+  (org-quickblog--ensure-blog)
+  (let* ((theme (org-quickblog--theme-directory))
+         (source (and theme (expand-file-name "templates" theme)))
+         (destination (expand-file-name "templates" org-quickblog-base-directory)))
+    (unless (and source (file-directory-p source))
+      (user-error "Répertoire de modèles du thème introuvable : %s" source))
+    (dolist (file (directory-files-recursively source "."))
+      (let ((target (expand-file-name (file-relative-name file source) destination)))
+        (unless (or (file-exists-p target) (file-symlink-p target))
+          (make-directory (file-name-directory target) t)
+          (copy-file file target nil))))
+    (message "Modèles locaux disponibles dans %s" destination)))
 
 ;;;###autoload
 (defun org-quickblog-create-index ()
@@ -1332,9 +997,8 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
   "Initialise le blog avec tous les fichiers nécessaires."
   (interactive)
   (org-quickblog--ensure-blog)
+  (org-quickblog--require-theme)
   (org-quickblog-create-directories)
-  (org-quickblog-create-templates)
-  (org-quickblog-create-css)
   (org-quickblog-create-sample-content)
   (org-quickblog-setup-project)
   (message "Blog initialisé ! Utilisez M-x org-quickblog-publish pour publier"))
