@@ -44,6 +44,7 @@
     ("p" "Prévisualisation locale" org-quickblog-preview-start)
     ("P" "Publier" org-quickblog-publish-site)
     ("b" "Construire" org-quickblog-build-only)
+    ("L" "Vérifier l’accessibilité" org-quickblog-lint)
     ("M" "Choisir le style" org-quickblog-select-menu-style)
     ("q" "Fermer" transient-quit-one)]])
 

@@ -10,7 +10,8 @@ Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml
 #+begin_src elisp
   (use-package org-quickblog
     :straight (:host github
-               :repo "darkbuffalo/org-quickblog")
+               :repo "darkbuffalo/org-quickblog"
+               :files ("*.el"))
     :custom
     (org-quickblog-base-directory "~/mon-blog/")
     (org-quickblog-publish-directory "~/mon-blog-public/")
@@ -69,6 +70,70 @@ des liens RSS corrects. Les pages d'archives utilisent les feuilles CSS du blog.
 Pour désactiver ces sorties, configurez
 =(setq org-quickblog-generate-indexes nil)=. Les fichiers précédemment
 générés et enregistrés dans le manifeste seront alors retirés.
+
+Si un fichier =archives.html= non géré existe déjà et diffère de l'archive
+générée, Quickblog utilise =quickblog-archives.html= et adapte le lien du
+menu. Un fichier identique à la sortie attendue peut être repris dans le
+manifeste après une publication interrompue.
+La même règle s'applique à =feed.xml= avec le nom de repli
+=quickblog-feed.xml=.
+
+La résolution couvre aussi l'index de recherche, les cartes, les pages par
+tag et la version de rechargement. Si une sortie existante diffère et
+n'appartient pas au manifeste, Quickblog choisit un nom préfixé par
+=quickblog-= et met à jour les références générées. Les fichiers inconnus
+restent en place. Le script de recherche fourni est mis à jour uniquement
+s'il correspond exactement à l'ancienne version fournie.
+
+** Navigation et fonctions du site
+À la publication, Quickblog ajoute au HTML un menu configurable, un choix
+de thème clair/sombre/système, une palette de recherche et les métadonnées
+SEO et Open Graph. La palette s'ouvre avec =Ctrl+K= ou =Cmd+K=.
+Elle utilise =search-index.json=. Les cartes de partage SVG sont générées
+dans =cards/=. Certains réseaux sociaux demandent des images PNG.
+
+Configurez les liens globalement ou dans une entrée de =org-quickblog-bloglist=
+avec la clé =navigation=.
+
+#+begin_src elisp
+  (setq org-quickblog-navigation
+        '(("Accueil" . "index.html")
+          ("Articles" . "archives.html")
+          ("À propos" . "about.html")
+          ("RSS" . "feed.xml")))
+#+end_src
+
+Dans les templates personnalisés, placez le commentaire
+=<!-- quickblog-navigation -->= à l'emplacement voulu pour le menu.
+Sans ce marqueur, Quickblog l'insère dans l'en-tête HTML ou au début du corps.
+Les fichiers CSS et JS de fonctionnalités sont copiés dans =css/= et =js/=
+uniquement s'ils n'existent pas déjà.
+Les ressources sont intégrées à =org-quickblog-assets.el= pour fonctionner
+avec les installations qui ne copient que les fichiers Lisp. Après une
+modification des sources dans =assets/=, régénérez ce fichier avec
+=python scripts/update-bundled-assets.py=.
+
+Le navigateur local se recharge après une reconstruction du serveur de
+prévisualisation grâce à =build-version.txt=. Lancez =M-x org-quickblog-lint=
+pour vérifier les titres, les attributs alt et les liens locaux. Cette
+vérification couvre des problèmes courants et peut produire des faux positifs.
+
+** Thème Denden
+Le thème par défaut adapte le site d'exemple de
+[[https://github.com/idlip/denden][Denden]], avec une colonne de lecture,
+une navigation sobre et les couleurs Modus Vivendi. La feuille de style
+adaptée conserve la licence MIT de Denden dans son en-tête.
+Le mode clair/sombre et la palette de recherche restent disponibles.
+
+Pour revenir au style Quickblog classique, configurez
+=(setq org-quickblog-theme 'classic)=. Une entrée de
+=org-quickblog-bloglist= peut aussi définir =(theme . denden)= ou
+=(theme . classic)=. La publication applique le thème sans écraser les
+templates HTML personnalisés. Les nouveaux templates utilisent les
+microformats de l'exemple Denden.
+
+Personnalisez =css/denden-theme.css= dans le répertoire du blog si besoin.
+La feuille est créée uniquement lorsqu'elle est absente.
 
 * Interface
 Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.

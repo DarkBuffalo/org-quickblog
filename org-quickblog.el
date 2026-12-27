@@ -27,7 +27,9 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'json)
+(require 'rx)
 (require 'org-quickblog-indexes)
+(require 'org-quickblog-features)
 
 
 
@@ -63,6 +65,18 @@
 (defcustom org-quickblog-generate-indexes t
   "Generate archives, tag pages and an RSS feed during publication."
   :type 'boolean
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-navigation
+  '(("Accueil" . "index.html") ("Articles" . "archives.html") ("RSS" . "feed.xml"))
+  "Navigation links as (LABEL . URL) pairs for the current blog."
+  :type '(repeat (cons string string))
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-theme 'denden
+  "Website theme.  Denden uses the adapted Denden example stylesheet."
+  :type '(choice (const :tag "Denden / Modus Vivendi" denden)
+                 (const :tag "Quickblog classique" classic))
   :group 'org-quickblog)
 
 (defcustom org-quickblog-menu-style 'transient
@@ -111,7 +125,7 @@ Supported settings are listed in `org-quickblog--blog-settings'."
   :group 'org-quickblog
   :type '(repeat (cons :tag "Blog" string
                        (alist :key-type symbol
-                              :value-type (choice string (const nil))))))
+                              :value-type (choice string (const nil) sexp)))))
 
 (defconst org-quickblog--blog-settings
   '((base-directory . org-quickblog-base-directory)
@@ -122,17 +136,39 @@ Supported settings are listed in `org-quickblog--blog-settings'."
     (email . org-quickblog-email)
     (url . org-quickblog-url)
     (github-url . org-quickblog-github-url)
-    (mastodon-url . org-quickblog-mastodon-url))
+    (mastodon-url . org-quickblog-mastodon-url)
+    (navigation . org-quickblog-navigation)
+    (theme . org-quickblog-theme))
   "Map blog configuration keys to their variables.")
 
 (defvar org-quickblog--default-blog-settings nil)
 (defvar org-quickblog--current-blog nil
   "Name of the selected blog, or nil for the default configuration.")
+(defvar org-quickblog--blog-selection-initialized nil
+  "Non-nil after selecting a blog or explicitly restoring the default.")
 
 (defun org-quickblog--capture-blog-settings ()
   "Return the current blog settings as an alist."
   (mapcar (lambda (setting) (cons (car setting) (symbol-value (cdr setting))))
           org-quickblog--blog-settings))
+
+(defun org-quickblog--apply-blog-settings (name settings)
+  "Apply validated SETTINGS for NAME without opening the dashboard."
+  (dolist (setting org-quickblog--blog-settings)
+    (set (cdr setting) (alist-get (car setting) settings)))
+  (setq org-quickblog--current-blog name
+        org-quickblog--blog-selection-initialized t
+        org-quickblog--ui-state nil))
+
+(defun org-quickblog--ensure-blog ()
+  "Select the first configured blog on first use."
+  (when (and org-quickblog-bloglist (not org-quickblog--blog-selection-initialized))
+    (unless org-quickblog--default-blog-settings
+      (setq org-quickblog--default-blog-settings (org-quickblog--capture-blog-settings)))
+    (let ((name (caar org-quickblog-bloglist)))
+      (unless (and (stringp name) (not (string-empty-p name)))
+        (user-error "Le premier blog doit avoir un nom"))
+      (org-quickblog--apply-blog-settings name (org-quickblog--resolve-blog name)))))
 
 (defun org-quickblog--resolve-blog (name)
   "Return settings for NAME, validating the configuration first."
@@ -142,7 +178,14 @@ Supported settings are listed in `org-quickblog--blog-settings'."
         (unless entry (user-error "Blog inconnu : %s" name))
         (dolist (setting (cdr entry))
           (unless (and (consp setting) (assq (car setting) org-quickblog--blog-settings)
-                       (or (stringp (cdr setting))
+                       (or (and (eq (car setting) 'theme) (memq (cdr setting) '(denden classic)))
+                           (and (eq (car setting) 'navigation)
+                                (listp (cdr setting))
+                                (cl-every (lambda (item)
+                                            (and (consp item) (stringp (car item))
+                                                 (stringp (cdr item))))
+                                          (cdr setting)))
+                           (and (not (memq (car setting) '(navigation theme))) (stringp (cdr setting)))
                            (and (null (cdr setting))
                                 (memq (car setting) '(email github-url mastodon-url)))))
             (user-error "Paramètre de blog invalide : %S" setting))
@@ -172,10 +215,7 @@ Supported settings are listed in `org-quickblog--blog-settings'."
   (let ((settings (org-quickblog--resolve-blog name)))
     (when (or org-quickblog--preview-process org-quickblog--preview-timer)
       (org-quickblog-preview-stop))
-    (dolist (setting org-quickblog--blog-settings)
-      (set (cdr setting) (alist-get (car setting) settings)))
-    (setq org-quickblog--current-blog name
-          org-quickblog--ui-state nil)
+    (org-quickblog--apply-blog-settings name settings)
     (org-quickblog t)
     (message "Blog actif : %s" (or name "configuration initiale"))))
 
@@ -228,7 +268,9 @@ Signals a user error if something is misconfigured."
 
 (defun org-quickblog-initialize ()
   "Initialize org-quickblog configuration."
+  (org-quickblog--ensure-blog)
   (org-quickblog-create-directories)
+  (org-quickblog--install-feature-assets)
   (org-quickblog-setup-project))
 
 ;; ========================================
@@ -237,7 +279,7 @@ Signals a user error if something is misconfigured."
 
 (defun org-quickblog-create-template-header ()
   "Create the shared header template."
-  "<header class=\"site-header\"><div class=\"container\"><a class=\"site-title\" href=\"{{root}}index.html\">{{title}}</a></div></header>")
+  "<header class=\"site-header\"><a class=\"site-title\" href=\"{{root}}index.html\">{{title}}</a><!-- quickblog-navigation --></header>")
 
 (defun org-quickblog-create-template-footer ()
   "Create the shared footer template."
@@ -254,6 +296,19 @@ Signals a user error if something is misconfigured."
 (defun org-quickblog-create-template-index ()
   "Create the index template."
   "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"css/style.css\"><link rel=\"stylesheet\" href=\"css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
+
+(defun org-quickblog--template-with-color-scheme (template)
+  "Add color-scheme metadata and Denden's microformat classes to TEMPLATE."
+  (let ((result (replace-regexp-in-string
+                 "</head>" "<meta name=\"color-scheme\" content=\"light dark\"></head>"
+                 template t t)))
+    (when (eq org-quickblog-theme 'denden)
+      (dolist (pair '(("class=\"page\"" . "class=\"page h-entry\"")
+                      ("class=\"post\"" . "class=\"post h-entry\"")
+                      ("class=\"post-title\"" . "class=\"post-title p-name\"")
+                      ("class=\"post-content\"" . "class=\"post-content e-content\"")))
+        (setq result (string-replace (car pair) (cdr pair) result))))
+    result))
 
 ;; ========================================
 ;; Configuration org-publish avec org-thtml
@@ -410,15 +465,15 @@ Signals a user error if something is misconfigured."
 
     ;; Template de base/page
     (org-quickblog--with-new-file (expand-file-name "page.html" template-dir)
-      (insert (org-quickblog-create-template-base)))
+      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-base))))
 
     ;; Template pour les posts
     (org-quickblog--with-new-file (expand-file-name "post.html" template-dir)
-      (insert (org-quickblog-create-template-post)))
+      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-post))))
 
     ;; Template pour l'index
     (org-quickblog--with-new-file (expand-file-name "index.html" template-dir)
-      (insert (org-quickblog-create-template-index)))
+      (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-index))))
 
     (message "Templates créés dans %s" template-dir)))
 
@@ -776,6 +831,7 @@ N'hésitez pas à me contacter si vous avez des questions !
 (defun org-quickblog-new-post (title)
   "Crée un nouveau post avec TITLE."
   (interactive "sTitre du post: ")
+  (org-quickblog--ensure-blog)
   (let* ((date (format-time-string "%Y-%m-%d"))
          (slug (downcase (replace-regexp-in-string "[^[:alnum:]]+" "-" title)))
          (slug (replace-regexp-in-string "\\`-+\\|-+\\'" "" slug))
@@ -857,6 +913,7 @@ N'hésitez pas à me contacter si vous avez des questions !
                  (mapcar (lambda (file)
                            (cons (file-relative-name file templates)
                                  (with-temp-buffer
+                                   (set-buffer-multibyte nil)
                                    (insert-file-contents-literally file)
                                    (secure-hash 'sha256 (current-buffer)))))
                          (sort (directory-files-recursively templates ".")
@@ -876,7 +933,16 @@ N'hésitez pas à me contacter si vous avez des questions !
   "Remove previously managed pages and feed absent from CURRENT."
   (dolist (relative previous)
     (when (and (stringp relative) (not (file-name-absolute-p relative))
-               (or (string-suffix-p ".html" relative) (equal relative "feed.xml"))
+               (or (string-suffix-p ".html" relative)
+                   (string-match-p
+                    (rx string-start (optional "quickblog-")
+                        (or "feed" "search-index" "build-version")
+                        (optional "-" (+ digit)) (or ".xml" ".json" ".txt") string-end)
+                    relative)
+                   (string-match-p
+                    (rx string-start "cards/" (optional "quickblog-") (+ (in "0-9a-f"))
+                        (optional "-" (+ digit)) ".svg" string-end)
+                    relative))
                (not (member relative current)))
       (let ((file (expand-file-name relative org-quickblog-publish-directory)))
         (when (and (file-regular-p file) (not (file-symlink-p file))
@@ -895,6 +961,83 @@ N'hésitez pas à me contacter si vous avez des questions !
           (rename-file temporary file t))
       (when (file-exists-p temporary) (delete-file temporary)))))
 
+(defun org-quickblog--same-output-p (name content)
+  "Return non-nil if published NAME already contains CONTENT."
+  (let ((file (expand-file-name name org-quickblog-publish-directory)))
+    (and content (file-regular-p file) (not (file-symlink-p file))
+         (equal content (with-temp-buffer
+                          (insert-file-contents file)
+                          (buffer-string))))))
+
+(defun org-quickblog--resolve-named-index (indexes preferred alternate html-outputs manifest)
+  "Rename PREFERRED in INDEXES to ALTERNATE when it would overwrite an unmanaged file.
+Return the chosen name."
+  (let* ((entry (assoc preferred indexes))
+         (managed (alist-get 'outputs manifest))
+         (occupied
+          (and entry
+               (or (member preferred html-outputs)
+                   (and (file-exists-p (expand-file-name preferred org-quickblog-publish-directory))
+                        (not (member preferred managed))
+                        (not (org-quickblog--same-output-p preferred (cdr entry))))))))
+    (if (and entry (or occupied (member alternate managed)))
+        (progn (setcar entry alternate) alternate)
+      preferred)))
+
+(defun org-quickblog--resolve-archive-index (indexes html-outputs manifest)
+  "Choose an archive path without overwriting an unrelated existing file."
+  (setq org-quickblog--archive-output
+        (org-quickblog--resolve-named-index
+         indexes "archives.html" "quickblog-archives.html" html-outputs manifest))
+  indexes)
+
+(defun org-quickblog--alternate-output (name number)
+  "Return a fallback name for NAME, with optional NUMBER."
+  (concat (or (file-name-directory name) "")
+          "quickblog-" (file-name-sans-extension (file-name-nondirectory name))
+          (if (> number 1) (format "-%d" number) "")
+          (or (file-name-extension name t) "")))
+
+(defun org-quickblog--resolve-generated-outputs (entries html-outputs manifest)
+  "Assign safe paths to generated ENTRIES and record their aliases.
+Existing unmanaged files are left untouched.  Identical outputs can be adopted."
+  (let* ((managed (alist-get 'outputs manifest))
+         (reserved (append html-outputs (mapcar #'car entries))))
+    (dolist (entry entries)
+      (let* ((name (car entry))
+             (content (cdr entry))
+             (number 1)
+             (limit (+ 2 (length managed) (length reserved)))
+             (previous
+              (cl-loop for n from 1 to limit
+                       for candidate = (org-quickblog--alternate-output name n)
+                       when (member candidate managed) return candidate))
+             (candidate (or (and (not (member name managed)) previous) name)))
+        (while
+            (or (member candidate html-outputs)
+                (and (not (equal candidate name)) (member candidate reserved))
+                (let ((file (expand-file-name candidate org-quickblog-publish-directory)))
+                  (and (or (file-exists-p file) (file-symlink-p file))
+                       (not (member candidate managed))
+                       (not (org-quickblog--same-output-p candidate content)))))
+          (setq candidate (org-quickblog--alternate-output name number)
+                number (1+ number)))
+        (unless (equal name candidate)
+          (push (cons name candidate) org-quickblog--output-aliases)
+          (setcar entry candidate)
+          (push candidate reserved))))
+    entries))
+
+(defun org-quickblog--rewrite-index-links (indexes)
+  "Update generated HTML links in INDEXES to their resolved paths."
+  (dolist (entry indexes)
+    (when (string-suffix-p ".html" (car entry))
+      (dolist (alias org-quickblog--output-aliases)
+        (setcdr entry
+                (string-replace (format "href=\"%s\"" (car alias))
+                                (format "href=\"%s\"" (cdr alias)) (cdr entry))))))
+  indexes)
+
 (defun org-quickblog-publish (&optional force)
   "Build the site incrementally.  With prefix FORCE, rebuild all files."
   (interactive "P")
@@ -903,25 +1046,42 @@ N'hésitez pas à me contacter si vous avez des questions !
   (let* ((manifest-file (expand-file-name ".quickblog-manifest.json"
                                           org-quickblog-publish-directory))
          (manifest (org-quickblog--read-manifest manifest-file))
+         (org-quickblog--archive-output "archives.html")
+         (org-quickblog--feed-output "feed.xml")
+         (org-quickblog--output-aliases nil)
          (signature (org-quickblog--build-signature))
          (html-outputs (org-quickblog--html-outputs))
          (indexes (when org-quickblog-generate-indexes (org-quickblog--generated-indexes)))
+         (features (org-quickblog--feature-outputs))
+         (_resolved (org-quickblog--resolve-generated-outputs
+                     (append indexes features (list (cons "build-version.txt" nil)))
+                     html-outputs manifest))
+         (_links (org-quickblog--rewrite-index-links indexes))
+         (_navigation (setq org-quickblog--archive-output (org-quickblog--output-name "archives.html")
+                            org-quickblog--feed-output (org-quickblog--output-name "feed.xml")))
          (index-names (mapcar #'car indexes))
-         (outputs (append html-outputs index-names))
+         (feature-names (append (mapcar #'car features)
+                                (list (org-quickblog--output-name "build-version.txt"))))
+         (outputs (append html-outputs index-names feature-names))
          (rebuild (or force
                       (not (equal signature (alist-get 'signature manifest)))
                       (cl-some (lambda (file)
                                  (not (file-exists-p
                                        (expand-file-name file org-quickblog-publish-directory))))
                                outputs))))
-    (dolist (name index-names)
+    (dolist (name (append index-names feature-names))
       (when (or (member name html-outputs)
                 (and (file-exists-p (expand-file-name name org-quickblog-publish-directory))
-                     (not (member name (alist-get 'outputs manifest)))))
+                     (not (member name (alist-get 'outputs manifest)))
+                     (not (org-quickblog--same-output-p
+                           name (cdr (assoc name (append indexes features)))))))
         (error "Quickblog index would overwrite an unmanaged file: %s" name)))
     (let ((org-publish-use-timestamps-flag t))
       (org-publish-project "org-quickblog" rebuild))
     (org-quickblog--write-indexes indexes)
+    (org-quickblog--write-indexes features)
+    (org-quickblog--enrich-pages (append html-outputs index-names))
+    (org-quickblog--write-build-version)
     ;; Never prune or replace the manifest after a failed or incomplete build.
     (unless (cl-every (lambda (file)
                         (file-regular-p (expand-file-name file org-quickblog-publish-directory)))
@@ -942,6 +1102,7 @@ N'hésitez pas à me contacter si vous avez des questions !
 (defun org-quickblog-init ()
   "Initialise le blog avec tous les fichiers nécessaires."
   (interactive)
+  (org-quickblog--ensure-blog)
   (org-quickblog-create-directories)
   (org-quickblog-create-templates)
   (org-quickblog-create-css)
@@ -989,6 +1150,7 @@ N'hésitez pas à me contacter si vous avez des questions !
   "Ouvre l'interface org-quickblog.
 If NO-MENU is non-nil, do not display the Transient menu."
   (interactive)
+  (org-quickblog--ensure-blog)
   ;(org-quickblog-initialize)
   (switch-to-buffer (get-buffer-create org-quickblog--buffer-name))
   (org-quickblog-mode)

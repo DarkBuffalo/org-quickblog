@@ -6,6 +6,17 @@
 (require 'cl-lib)
 (require 'url-util)
 
+(defvar org-quickblog--archive-output "archives.html"
+  "Archive path selected for the current build.")
+(defvar org-quickblog--feed-output "feed.xml"
+  "RSS path selected for the current build.")
+(defvar org-quickblog--output-aliases nil
+  "Generated output names mapped to their safe publication paths.")
+
+(defun org-quickblog--output-name (name)
+  "Return the resolved output path for NAME."
+  (or (cdr (assoc name org-quickblog--output-aliases)) name))
+
 (defun org-quickblog--escape (text)
   "Escape TEXT for HTML or XML."
   (replace-regexp-in-string
