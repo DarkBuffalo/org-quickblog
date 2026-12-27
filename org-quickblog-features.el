@@ -54,7 +54,7 @@ ROOT is the relative path from the current page to the site root."
    org-quickblog-navigation))
 
 (defun org-quickblog--navigation-html (root)
-  "Render navigation for legacy quickblog-navigation markers."
+  "Render a navigation template relative to ROOT."
   (let* ((source (org-quickblog--template-source
                   "navigation.html"
                   "<nav class=\"quickblog-navigation\" aria-label=\"Navigation principale\" data-qb-index=\"{{index-url}}\" data-qb-version=\"{{version-url}}\">{{links}} {{search}} {{theme}}</nav>")))
@@ -148,9 +148,6 @@ ROOT is the relative path from the current page to the site root."
       (let* ((original (with-temp-buffer (insert-file-contents file) (buffer-string)))
              (html (org-quickblog--replace-block
                     original "<!-- qb-head-start -->" "<!-- qb-head-end -->\n" ""))
-             (html (org-quickblog--replace-block
-                    html "<!-- qb-nav-start -->" "<!-- qb-nav-end -->"
-                    "<!-- quickblog-navigation -->"))
              (root (file-relative-name org-quickblog-publish-directory
                                        (file-name-directory file)))
              (root (if (equal root "./") "" (file-name-as-directory root)))
@@ -172,16 +169,9 @@ ROOT is the relative path from the current page to the site root."
                            "<meta property=\"og:url\" content=\"" (org-quickblog--escape url) "\">\n"
                            (if card (concat "<meta property=\"og:image\" content=\""
                                             (org-quickblog--escape (concat base card)) "\">\n") "")
-                           "<!-- qb-head-end -->\n"))
-             (nav (concat "<!-- qb-nav-start -->" (org-quickblog--navigation-html root)
-                          "<!-- qb-nav-end -->")))
+                           "<!-- qb-head-end -->\n")))
         (when (string-match-p "</head>" html)
           (setq html (replace-regexp-in-string "</head>" (concat head "</head>") html t t)))
-        (cond
-         ((string-match-p "<!-- quickblog-navigation -->" html)
-          (setq html (replace-regexp-in-string "<!-- quickblog-navigation -->" nav html t t)))
-         ;; A template without the marker intentionally has no Quickblog menu.
-         )
         (unless (equal html original)
           (let ((coding-system-for-write 'utf-8-unix))
             (with-temp-file file (insert html))))))))

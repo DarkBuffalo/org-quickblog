@@ -792,7 +792,7 @@ N'hésitez pas à me contacter si vous avez des questions !
     (secure-hash
      'sha256
      (prin1-to-string
-      (list org-quickblog-version org-quickblog-url org-quickblog-title
+      (list org-quickblog-version "explicit-navigation-includes" org-quickblog-url org-quickblog-title
             org-quickblog-description org-quickblog-author org-quickblog-email
             org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
             org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
@@ -914,9 +914,15 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
   (dolist (entry indexes)
     (when (string-suffix-p ".html" (car entry))
       (dolist (alias org-quickblog--output-aliases)
-        (setcdr entry
-                (string-replace (format "href=\"%s\"" (car alias))
-                                (format "href=\"%s\"" (cdr alias)) (cdr entry))))))
+        (let ((prefix (apply #'concat
+                             (make-list (length (split-string (or (file-name-directory (car entry)) "")
+                                                             "/" t)) "../"))))
+          (dolist (attribute '("href" "data-qb-index" "data-qb-version"))
+            (dolist (root (delete-dups (list "" prefix)))
+              (setcdr entry
+                      (string-replace (format "%s=\"%s%s\"" attribute root (car alias))
+                                      (format "%s=\"%s%s\"" attribute root (cdr alias))
+                                      (cdr entry)))))))))
   indexes)
 
 (defun org-quickblog-publish (&optional force)

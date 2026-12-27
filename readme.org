@@ -112,10 +112,10 @@ Le template =navigation.html= peut parcourir les liens avec
 ={{(plist-get item :title)}}= et ={{(plist-get item :url)}}= avant
 ={{:endeach}}=. Le paramètre =root= adapte les chemins à la page courante.
 Le modèle par défaut inclut =navigation-link.html= à l'intérieur de la boucle.
-L'ancien marqueur =<!-- quickblog-navigation -->= reste pris en charge.
+Incluez explicitement le modèle de navigation dans votre en-tête.
 Pour conserver la recherche et le sélecteur de thème, gardez la classe
 =quickblog-navigation= et les attributs =data-qb-index=, =data-qb-version=
-du modèle par défaut.
+du modèle de navigation.
 
 Les pages générées utilisent =templates/archives.html=, =templates/tags.html=
 pour la liste des tags et =templates/tag.html= pour chaque tag. Ces modèles

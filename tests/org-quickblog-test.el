@@ -12,7 +12,7 @@
                "\" data-qb-version=\""
                (org-quickblog--output-name "build-version.txt") "\"></nav>")
     '(concat "<html><head><title>" title
-             "</title></head><body><!-- quickblog-navigation -->"
+             "</title></head><body>" (org-quickblog--navigation-html root)
              contents "</body></html>")))
 
 (ert-deftest org-quickblog-test-generated-page-thtml ()
@@ -36,13 +36,16 @@
         (should-not (string-match-p "{{" html))))))
 
 (defun org-quickblog-test--export-with-navigation (original args)
-  "Simulate the template marker when exporting with the HTML test backend."
-  (let ((file (apply original 'html args)))
+  "Simulate a template's navigation when using the HTML test backend."
+  (let* ((file (apply original 'html args))
+         (root (file-relative-name org-quickblog-publish-directory
+                                   (file-name-directory file)))
+         (root (if (equal root "./") "" (file-name-as-directory root))))
     (with-temp-buffer
       (insert-file-contents file)
       (goto-char (point-min))
       (when (search-forward "</body>" nil t)
-        (replace-match "<!-- quickblog-navigation --></body>" t t))
+        (replace-match (concat (org-quickblog--navigation-html root) "</body>") t t))
       (write-region (point-min) (point-max) file nil 'silent))
     file))
 
@@ -146,7 +149,7 @@
            (org-publish-timestamp-directory
             (expand-file-name ".timestamps/" org-quickblog-base-directory))
            (source (expand-file-name
-                    "examples/themes/minimal"
+                    "tests/fixtures/test-theme"
                     (file-name-directory (locate-library "org-quickblog"))))
            (target (expand-file-name "themes/minimal" org-quickblog-base-directory)))
       (copy-directory source target nil t t)
@@ -157,7 +160,7 @@
       (should (file-regular-p (expand-file-name "archives.html" org-quickblog-publish-directory)))
       (with-temp-buffer
         (insert-file-contents (expand-file-name "archives.html" org-quickblog-publish-directory))
-        (should (search-forward "class=\"site-nav\"" nil t))
+        (should (search-forward "class=\"quickblog-navigation\"" nil t))
         (should-not (search-forward "{{" nil t))))))
 
 (ert-deftest org-quickblog-test-initialization-preserves-files ()
@@ -336,8 +339,8 @@
         (with-temp-buffer
           (insert-file-contents output)
           (goto-char (point-min))
-          (should (search-forward "<!-- qb-nav-start -->" nil t))
-          (should-not (search-forward "<!-- qb-nav-start -->" nil t)))
+          (should (search-forward "<!-- qb-head-start -->" nil t))
+          (should-not (search-forward "<!-- qb-head-start -->" nil t)))
         (with-temp-file (expand-file-name "templates/page.html" org-quickblog-base-directory)
           (insert "Changed template"))
         (org-quickblog-publish)
