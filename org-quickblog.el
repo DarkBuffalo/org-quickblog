@@ -279,7 +279,7 @@ Signals a user error if something is misconfigured."
 
 (defun org-quickblog-create-template-header ()
   "Create the shared header template."
-  "<header class=\"site-header\"><a class=\"site-title\" href=\"{{root}}index.html\">{{title}}</a><!-- quickblog-navigation --></header>")
+  "<header class=\"site-header\"><a class=\"site-title\" href=\"{{root}}index.html\">{{org-quickblog-title}}</a>{{:include \"navigation.html\"}}</header>")
 
 (defun org-quickblog-create-template-footer ()
   "Create the shared footer template."
@@ -296,6 +296,18 @@ Signals a user error if something is misconfigured."
 (defun org-quickblog-create-template-index ()
   "Create the index template."
   "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"css/style.css\"><link rel=\"stylesheet\" href=\"css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\">{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
+
+(defun org-quickblog-create-template-navigation ()
+  "Return the default website navigation template."
+  "<nav class=\"quickblog-navigation\" aria-label=\"Navigation principale\" data-qb-index=\"{{(org-quickblog--output-name \"search-index.json\")}}\" data-qb-version=\"{{(org-quickblog--output-name \"build-version.txt\")}}\">{{:each (org-quickblog-template-navigation root)}}{{:include \"navigation-link.html\"}}{{:endeach}} <button type=\"button\" data-qb-search>Recherche</button> <label>Thème <select data-qb-theme><option value=\"system\">Système</option><option value=\"light\">Clair</option><option value=\"dark\">Sombre</option></select></label></nav>")
+
+(defun org-quickblog-create-template-navigation-link ()
+  "Return the default navigation link template."
+  "<a href=\"{{(plist-get item :url)}}\">{{(plist-get item :title)}}</a>")
+
+(defun org-quickblog-create-template-index-list ()
+  "Return the default template for generated lists."
+  "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{{title}}</title><link rel=\"stylesheet\" href=\"{{root}}css/style.css\"><link rel=\"stylesheet\" href=\"{{root}}css/code.css\"></head><body>{{:include \"header.html\"}}<main class=\"container\"><article class=\"page\"><h1>{{title}}</h1>{{contents}}</article></main>{{:include \"footer.html\"}}</body></html>")
 
 (defun org-quickblog--template-with-color-scheme (template)
   "Add color-scheme metadata and Denden's microformat classes to TEMPLATE."
@@ -474,6 +486,16 @@ Signals a user error if something is misconfigured."
     ;; Template pour l'index
     (org-quickblog--with-new-file (expand-file-name "index.html" template-dir)
       (insert (org-quickblog--template-with-color-scheme (org-quickblog-create-template-index))))
+
+    ;; Generated navigation and list pages use separate, editable templates.
+    (org-quickblog--with-new-file (expand-file-name "navigation.html" template-dir)
+      (insert (org-quickblog-create-template-navigation)))
+    (org-quickblog--with-new-file (expand-file-name "navigation-link.html" template-dir)
+      (insert (org-quickblog-create-template-navigation-link)))
+    (dolist (name '("archives.html" "tag.html" "tags.html"))
+      (org-quickblog--with-new-file (expand-file-name name template-dir)
+        (insert (org-quickblog--template-with-color-scheme
+                 (org-quickblog-create-template-index-list)))))
 
     (message "Templates créés dans %s" template-dir)))
 

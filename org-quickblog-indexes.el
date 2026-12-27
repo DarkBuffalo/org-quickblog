@@ -54,19 +54,72 @@
     (or (and date (condition-case nil (org-read-date nil t date) (error nil)))
         (file-attribute-modification-time (file-attributes file)))))
 
-(defun org-quickblog--index-page (title body root)
-  "Render an archive page with TITLE, BODY and relative ROOT."
-  (format (concat "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
-                  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                  "<title>%s</title><link rel=\"stylesheet\" href=\"%scss/style.css\">"
-                  "<link rel=\"stylesheet\" href=\"%scss/code.css\"></head>"
-                  "<body><header class=\"site-header\"><div class=\"container\">"
-                  "<a class=\"site-title\" href=\"%sindex.html\">%s</a></div></header>"
-                  "<main class=\"container\"><article class=\"page\"><h1>%s</h1>%s"
-                  "</article></main></body></html>\n")
-          (org-quickblog--escape title) root root root
-          (org-quickblog--escape org-quickblog-title)
-          (org-quickblog--escape title) body))
+(defun org-quickblog--template-source (name fallback)
+  "Read template NAME from the current blog, or return FALLBACK."
+  (let ((file (expand-file-name (concat "templates/" name) org-quickblog-base-directory)))
+    (if (file-regular-p file)
+        (with-temp-buffer (insert-file-contents file) (buffer-string))
+      fallback)))
+
+(defun org-quickblog--render-template (template values &optional depth)
+  "Render Quickblog's simple placeholders in TEMPLATE using VALUES.
+Only header and footer includes are supported for generated pages."
+  (let ((result (string-replace
+                 "{{format-time-string \"%Y\"}}"
+                 (format-time-string "%Y")
+                 (string-replace "{{site-url}}" (org-quickblog--escape org-quickblog-url)
+                                 template))))
+    (when (< (or depth 0) 4)
+      (dolist (name '("header.html" "footer.html"))
+        (let ((marker (format "{{:include \"%s\"}}" name)))
+          (when (string-match-p (regexp-quote marker) result)
+            (setq result
+                  (string-replace
+                   marker
+                   (org-quickblog--render-template
+                    (org-quickblog--template-source
+                     name (if (equal name "header.html")
+                              (org-quickblog-create-template-header)
+                            (org-quickblog-create-template-footer)))
+                    (cons (cons "title" (org-quickblog--escape org-quickblog-title))
+                          (assoc-delete-all "title" (copy-sequence values)))
+                    (1+ (or depth 0)))
+                   result))))))
+    ;; Replace placeholders in one pass so content containing braces stays intact.
+    (replace-regexp-in-string
+     "{{\\([[:alnum:]-]+\\)}}"
+     (lambda (match)
+       (or (cdr (assoc (substring match 2 -2) values)) match))
+     result t t)))
+
+(defun org-quickblog--index-page (title body root &optional template-name)
+  "Render TITLE and BODY using TEMPLATE-NAME and relative ROOT."
+  (let ((file (expand-file-name
+               (concat "templates/" (or template-name "archives.html"))
+               org-quickblog-base-directory)))
+    (if (and (file-regular-p file) (require 'org-thtml nil t))
+        ;; Use the same template parser as the Org exporter, including
+        ;; :include, :if and Lisp expressions in the blog's templates.
+        (eval `(let ((title ,(org-quickblog--escape title))
+                     (site-title ,(org-quickblog--escape org-quickblog-title))
+                     (contents ,body)
+                     (root ,root)
+                     (date ',(current-time))
+                     (site-url ,(org-quickblog--escape org-quickblog-url))
+                     (description ,(org-quickblog--escape org-quickblog-description))
+                     (input-url ,(or template-name "archives.html"))
+                     (image nil)
+                     (image-url nil)
+                     (image-width nil)
+                     (image-height nil))
+                 ,(templated-html--load-template file))
+              t)
+      (org-quickblog--render-template
+       (org-quickblog--template-source
+        (or template-name "archives.html") (org-quickblog-create-template-index-list))
+       (list (cons "title" (org-quickblog--escape title))
+             (cons "site-title" (org-quickblog--escape org-quickblog-title))
+             (cons "contents" body) (cons "root" root))))))
 
 (defun org-quickblog--generated-indexes ()
   "Return an alist of relative output names and contents for public posts."
@@ -130,6 +183,9 @@
                      (org-quickblog--index-page "Archives"
                                                (concat (links posts "")
                                                        "<p>" tag-links "</p>") ""))
+               (cons "tags.html"
+                     (org-quickblog--index-page
+                      "Tags" (concat "<p>" tag-links "</p>") "" "tags.html"))
                (cons "feed.xml" rss))
          (mapcar
           (lambda (tag)
@@ -137,7 +193,7 @@
                   (org-quickblog--index-page
                    tag (links (cl-remove-if-not
                                (lambda (post) (member tag (plist-get post :tags))) posts)
-                              "../") "../")))
+                              "../") "../" "tag.html")))
           tags))))))
 
 (defun org-quickblog--write-indexes (indexes)

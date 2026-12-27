@@ -103,9 +103,27 @@ avec la clé =navigation=.
           ("RSS" . "feed.xml")))
 #+end_src
 
-Dans les templates personnalisés, placez le commentaire
-=<!-- quickblog-navigation -->= à l'emplacement voulu pour le menu.
-Sans ce marqueur, Quickblog l'insère dans l'en-tête HTML ou au début du corps.
+Dans un template personnalisé, incluez le menu avec
+={{:include navigation.html}}= ou incluez votre propre =menu.html=.
+Le template =navigation.html= peut parcourir les liens avec
+={{:each (org-quickblog-template-navigation root)}}= puis
+={{(plist-get item :title)}}= et ={{(plist-get item :url)}}= avant
+={{:endeach}}=. Le paramètre =root= adapte les chemins à la page courante.
+Le modèle par défaut inclut =navigation-link.html= à l'intérieur de la boucle.
+L'ancien marqueur =<!-- quickblog-navigation -->= reste pris en charge.
+Pour conserver la recherche et le sélecteur de thème, gardez la classe
+=quickblog-navigation= et les attributs =data-qb-index=, =data-qb-version=
+du modèle par défaut.
+
+Les pages générées utilisent =templates/archives.html=, =templates/tags.html=
+pour la liste des tags et =templates/tag.html= pour chaque tag. Ces modèles
+acceptent ={{title}}=, ={{site-title}}=, ={{contents}}=, ={{root}}= et les
+inclusions comme ={{:include "header.html"}}= et ={{:include "footer.html"}}=.
+Lors de la publication, ces pages utilisent le moteur org-thtml, avec ses
+inclusions, conditions et expressions Lisp.
+Exécutez =M-x org-quickblog-create-templates= pour créer les modèles manquants.
+Les fichiers existants sont conservés. Ajoutez =("Tags" . "tags.html")=
+à =org-quickblog-navigation= pour afficher un lien vers la liste des tags.
 Les fichiers CSS et JS de fonctionnalités sont copiés dans =css/= et =js/=
 uniquement s'ils n'existent pas déjà.
 Les ressources sont intégrées à =org-quickblog-assets.el= pour fonctionner
@@ -173,10 +191,10 @@ dans votre fichier d'initialisation.
 
 * Project
 - [ ] comments (https://giscus.app/fr)
-- [ ] template
-- [ ] Preview (httpd)
+- [X] template
+- [X] Preview (httpd)
 - [ ] UI
-- [ ] Multiblog
+- [X] Multiblog
 
 
 #+BEGIN: github-commits :user DarkBuffalo :repo org-quickblog :n 5
