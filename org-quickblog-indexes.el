@@ -56,8 +56,8 @@
 
 (defun org-quickblog--template-source (name fallback)
   "Read template NAME from the current blog, or return FALLBACK."
-  (let ((file (expand-file-name (concat "templates/" name) org-quickblog-base-directory)))
-    (if (file-regular-p file)
+  (let ((file (org-quickblog--resolve-template name t)))
+    (if file
         (with-temp-buffer (insert-file-contents file) (buffer-string))
       fallback)))
 
@@ -94,10 +94,9 @@ Only header and footer includes are supported for generated pages."
 
 (defun org-quickblog--index-page (title body root &optional template-name)
   "Render TITLE and BODY using TEMPLATE-NAME and relative ROOT."
-  (let ((file (expand-file-name
-               (concat "templates/" (or template-name "archives.html"))
-               org-quickblog-base-directory)))
-    (if (and (file-regular-p file) (require 'org-thtml nil t))
+  (let* ((name (or template-name "archives.html"))
+         (file (org-quickblog--resolve-template name t)))
+    (if (and file (require 'org-thtml nil t))
         ;; Use the same template parser as the Org exporter, including
         ;; :include, :if and Lisp expressions in the blog's templates.
         (eval `(let ((title ,(org-quickblog--escape title))
@@ -112,7 +111,7 @@ Only header and footer includes are supported for generated pages."
                      (image-url nil)
                      (image-width nil)
                      (image-height nil))
-                 ,(templated-html--load-template file))
+                 ,(org-quickblog--load-template name))
               t)
       (org-quickblog--render-template
        (org-quickblog--template-source
@@ -155,6 +154,20 @@ Only header and footer includes are supported for generated pages."
                            (format "<a href=\"%s\">%s</a>" (org-quickblog--tag-page tag)
                                    (org-quickblog--escape tag)))
                          tags " · "))
+             (tag-cloud
+              (concat
+               "<div class=\"tag-cloud\">"
+               (mapconcat
+                (lambda (tag)
+                  (let ((count (cl-count-if
+                                (lambda (post) (member tag (plist-get post :tags)))
+                                posts)))
+                    (format (concat "<a class=\"tag-link\" href=\"%s\">%s"
+                                    "<sup>%d</sup></a>")
+                            (org-quickblog--tag-page tag)
+                            (org-quickblog--escape tag) count)))
+                tags "\n")
+               "</div>"))
              (base (concat (string-remove-suffix "/" org-quickblog-url) "/"))
              (rss
               (concat
@@ -185,7 +198,7 @@ Only header and footer includes are supported for generated pages."
                                                        "<p>" tag-links "</p>") ""))
                (cons "tags.html"
                      (org-quickblog--index-page
-                      "Tags" (concat "<p>" tag-links "</p>") "" "tags.html"))
+                      "Tags" tag-cloud "" "tags.html"))
                (cons "feed.xml" rss))
          (mapcar
           (lambda (tag)
