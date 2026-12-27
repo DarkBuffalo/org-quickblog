@@ -79,6 +79,29 @@
          (progn (org-quickblog-create-directories) ,@body)
        (delete-directory org-quickblog-base-directory t))))
 
+(ert-deftest org-quickblog-test-github-workflow ()
+  (org-quickblog-test--with-blog
+    (let ((org-quickblog-github-repository "example/quickblog")
+          (org-quickblog-github-thtml-repository "example/thtml")
+          (org-quickblog-github-themes-repository "example/themes")
+          (workflow (expand-file-name ".github/workflows/publish.yml" org-quickblog-base-directory))
+          (script (expand-file-name ".github/build.el" org-quickblog-base-directory)))
+      (org-quickblog-create-github-workflow)
+      (should (file-regular-p workflow))
+      (should (file-regular-p script))
+      (with-temp-buffer
+        (insert-file-contents workflow)
+        (should (search-forward "actions/checkout@v6" nil t))
+        (should (search-forward "actions/configure-pages@v6" nil t))
+        (should (search-forward "example/themes" nil t))
+        (should (search-forward "actions/deploy-pages@v4" nil t)))
+      (with-temp-buffer
+        (insert-file-contents script)
+        (should (search-forward "org-quickblog-publish t" nil t)))
+      (should-error (org-quickblog-create-github-workflow) :type 'user-error)
+      (should-error (org-quickblog--github-repository-value
+                     "invalid;command" nil nil "") :type 'user-error))))
+
 (ert-deftest org-quickblog-test-missing-index ()
   (org-quickblog-test--with-blog
     (should-error (org-quickblog--validate-config) :type 'user-error)

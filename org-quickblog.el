@@ -1042,6 +1042,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
 ;; load module
 (require 'org-quickblog-preview)
 (require 'org-quickblog-ui)
+(require 'org-quickblog-github)
 
 
 ;;;###autoload

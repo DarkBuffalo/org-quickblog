@@ -41,6 +41,7 @@
     ("F" "Effacer les filtres" org-quickblog-clear-filters :transient t)]
    ["Site"
     ("i" "Modifier l’accueil" org-quickblog-open-index)
+    ("G" "Créer le workflow GitHub" org-quickblog-create-github-workflow)
     (";" "Choisir un blog" org-quickblog-select-blog)
     ("p" "Prévisualisation locale" org-quickblog-preview-start)
     ("P" "Publier" org-quickblog-publish-site)

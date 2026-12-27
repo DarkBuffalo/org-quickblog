@@ -1,30 +1,65 @@
 #+title: org-quickblog
-#+author: Matt
+#+author: DarkBuffalo
 
 #+HTML: <img src="assets/logo.png" align="right" width="150">
+
 
 
 * Installation
 Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]] et ajoutez son répertoire à =load-path=. Installez également le dépôt des thèmes =quickblog-themes=. La prévisualisation locale est optionnelle et requiert le paquet Emacs =simple-httpd=.
 
 #+begin_src elisp
-  (use-package org-quickblog
-    :straight (:host github
-               :repo "darkbuffalo/org-quickblog"
-               :files ("*.el"))
+  (package! org-quickblog
+    :straight (:local-repo "~/Git/org-quickblog/")
+    :config
+    (setq org-quickblog-recent-posts-limit 5)
     :custom
-    (org-quickblog-themes-directory "~/quickblog-themes/")
-    (org-quickblog-theme 'papermod)
-    (org-quickblog-base-directory "~/mon-blog/")
-    (org-quickblog-publish-directory "~/mon-blog-public/")
-    (org-quickblog-url "your root url")
-    (org-quickblog-title "Your blog title")
-    (org-quickblog-description "Your blog description")
-    (org-quickblog-author "Your Name or Pseudo")
-    (org-quickblog-email "you@example.com")
-    (org-quickblog-github-url "your-github-url")
-    (org-quickblog-mastodon-url "your-mastodon-url"))
+    (org-quickblog-themes-directory "~/Git/quickblog-themes/")
+    (org-quickblog-bloglist
+     '(("Personnel"
+        (base-directory . "~/Org/site/mon-blog/")
+        (publish-directory . "~/Documents/www/monblog/")
+        (title . "Studio Buffalo")
+        (description . "Emacs, Dev, Art et autres...")
+        (url . "https://example.org"))
+       ("Quickblog"
+        (base-directory . "~/Org/site/newblog/")
+        (publish-directory . "~/Documents/www/newblog/")
+        (title . "Org-Quickblog")
+        (description . "Créer des sites rapidement via org-publish")
+        (url . "https://tech.example.org")
+        (theme . papermod)
+        (navigation . (("Accueil" . "index.html")
+                       ("Blog" . "archives.html")
+                       ("Tags" . "tags.html")
+                       ("RSS" . "feed.xml")))))))
+
 #+end_src
+
+* GitHub Pages et intégration continue
+Dans le blog actif, lancez =M-x org-quickblog-create-github-workflow=.
+La commande crée =.github/workflows/publish.yml= et =.github/build.el=.
+Les dépôts sont détectés depuis les remotes Git lorsque possible. Si le
+dépôt des thèmes n'a pas de remote GitHub, la commande demande son nom.
+
+Vous pouvez définir les dépôts avant la génération avec les variables
+=org-quickblog-github-repository=, =org-quickblog-github-thtml-repository=
+et =org-quickblog-github-themes-repository= au format =propriétaire/dépôt=.
+Le workflow fourni clone des dépôts publics. Pour des dépôts privés,
+adaptez l'authentification GitHub Actions.
+
+Dans GitHub, sélectionnez **Settings → Pages → Build and deployment →
+GitHub Actions**, puis poussez les fichiers générés sur la branche =main=.
+Les pull requests vers =main= vérifient la génération. Les pushs sur =main=
+déploient le site. L'exécution manuelle est aussi disponible dans Actions.
+L'URL publique est fournie par GitHub Pages au script de génération.
+
+La configuration du blog actif est copiée dans =build.el= lors de la
+génération. Modifiez ce fichier si vos réglages changent. Les sources Org
+doivent se trouver à la racine du dépôt. Les thèmes doivent être à la racine
+du dépôt des thèmes. Les fichiers existants sont préservés. Utilisez
+=C-u M-x org-quickblog-create-github-workflow= pour demander leur remplacement.
+
 
 * Plusieurs blogs
 Définissez une liste de configurations nommées dans votre fichier
@@ -211,8 +246,6 @@ dans votre fichier d'initialisation.
 - [[https://github.com/DarkBuffalo/org-quickblog/commit/b3aec79][b3aec79]] - init
 
 #+END:
-
-
 
 # Local Variables:
 # eval: (defun org-dblock-write:github-commits (params)
