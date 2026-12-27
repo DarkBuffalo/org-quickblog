@@ -942,6 +942,33 @@ pre.src code {
     (find-file file)))
 
 ;;;###autoload
+(defun org-quickblog-insert-image (image)
+  "Copy IMAGE into the blog's images directory and insert an Org file link.
+Existing files are preserved.  Images already in that directory are reused."
+  (interactive (list (read-file-name "Image à insérer : " nil nil t)))
+  (org-quickblog--ensure-blog)
+  (unless (and buffer-file-name (derived-mode-p 'org-mode)
+               (file-in-directory-p buffer-file-name org-quickblog-base-directory))
+    (user-error "Ouvrez un fichier Org du blog avant d’insérer une image"))
+  (unless (and (file-regular-p image)
+               (member (downcase (or (file-name-extension image) ""))
+                       '("png" "jpg" "jpeg" "gif" "svg" "webp" "ico")))
+    (user-error "Format d’image non pris en charge"))
+  (let* ((directory (expand-file-name "images" org-quickblog-base-directory))
+         (target (expand-file-name (file-name-nondirectory image) directory))
+         (stem (file-name-base image))
+         (extension (file-name-extension image))
+         (number 1))
+    (make-directory directory t)
+    (unless (file-equal-p image target)
+      (while (file-exists-p target)
+        (setq target (expand-file-name (format "%s-%d.%s" stem number extension) directory)
+              number (1+ number)))
+      (copy-file image target nil))
+    (insert (org-link-make-string
+             (concat "file:" (file-relative-name target (file-name-directory buffer-file-name)))))))
+
+;;;###autoload
 (defun org-quickblog-create-sample-content ()
   "Crée du contenu d'exemple."
   (interactive)
