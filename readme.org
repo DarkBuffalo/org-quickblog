@@ -124,6 +124,66 @@ inclusions, conditions et expressions Lisp.
 Exécutez =M-x org-quickblog-create-templates= pour créer les modèles manquants.
 Les fichiers existants sont conservés. Ajoutez =("Tags" . "tags.html")=
 à =org-quickblog-navigation= pour afficher un lien vers la liste des tags.
+
+** Thèmes et partials
+Un blog peut utiliser un thème dans =themes/<nom>/=. Le thème contient
+=templates/= et, si nécessaire, =css/=, =js/= ou des images. Un exemple
+complet se trouve dans =examples/themes/minimal/=.
+
+Copiez cet exemple dans =themes/minimal/= du blog, puis sélectionnez-le
+dans la configuration du blog.
+
+#+begin_src elisp
+  ("Technique"
+   (base-directory . "~/Dropbox/Org/site/newblog/")
+   (publish-directory . "~/Documents/www/newblog/")
+   (theme . minimal))
+#+end_src
+
+Pour partager les thèmes entre plusieurs blogs, définissez
+=org-quickblog-themes-directory= ou la clé =themes-directory= de chaque blog.
+Un chemin relatif est résolu depuis le répertoire du blog.
+
+#+begin_src elisp
+  (theme . minimal)
+  (themes-directory . "~/Dropbox/Org/quickblog-themes/")
+#+end_src
+
+Exemple d'arborescence du thème
+
+#+begin_example
+  minimal/
+  ├── templates/
+  │   ├── index.html
+  │   ├── post.html
+  │   ├── page.html
+  │   ├── archives.html
+  │   ├── tags.html
+  │   ├── tag.html
+  │   └── partials/
+  │       ├── base.html
+  │       ├── article.html
+  │       ├── head.html
+  │       ├── header.html
+  │       ├── menu.html
+  │       └── footer.html
+  └── css/
+      └── minimal.css
+#+end_example
+
+Les templates du blog dans =templates/= ont priorité sur ceux du thème,
+y compris pour les partials. Par exemple, =templates/partials/menu.html=
+remplace uniquement le menu du thème. Les inclusions org-thtml sont relatives
+au fichier qui les contient. ={{root}}= reste le chemin vers la racine du site.
+
+Les ressources du blog ont priorité sur les fichiers du thème de même chemin.
+Quickblog publie les ressources du thème avec celles du blog. Une modification
+du thème déclenche une reconstruction.
+
+Si un blog possède déjà ses templates, ils restent prioritaires. Pour utiliser
+les modèles du thème, sauvegardez puis déplacez les anciens fichiers que vous
+souhaitez remplacer. =denden= et =classic= restent disponibles sans dossier
+de thème externe.
 Les fichiers CSS et JS de fonctionnalités sont copiés dans =css/= et =js/=
 uniquement s'ils n'existent pas déjà.
 Les ressources sont intégrées à =org-quickblog-assets.el= pour fonctionner

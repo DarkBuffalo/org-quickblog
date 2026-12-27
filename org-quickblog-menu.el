@@ -40,6 +40,7 @@
     ("D" "Filtrer les brouillons" org-quickblog-filter-drafts :transient t)
     ("F" "Effacer les filtres" org-quickblog-clear-filters :transient t)]
    ["Site"
+    ("i" "Modifier l’accueil" org-quickblog-open-index)
     (";" "Choisir un blog" org-quickblog-select-blog)
     ("p" "Prévisualisation locale" org-quickblog-preview-start)
     ("P" "Publier" org-quickblog-publish-site)

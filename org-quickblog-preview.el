@@ -109,21 +109,25 @@
                         #'org-quickblog--check-and-rebuild)))
 
 (defun org-quickblog--source-files ()
-  "Return source files, including styles and images, excluding published output."
-  (let ((base org-quickblog-base-directory)
-        (output (file-name-as-directory
-                 (expand-file-name org-quickblog-publish-directory))))
+  "Return blog and theme source files, excluding published output."
+  (let* ((output (file-name-as-directory
+                  (expand-file-name org-quickblog-publish-directory)))
+         (roots (delete-dups (delq nil (list org-quickblog-base-directory
+                                            (org-quickblog--theme-directory)))))
+         (windows (memq system-type '(windows-nt ms-dos))))
     (sort
-     (cl-remove-if
-      (lambda (file) (string-prefix-p output (expand-file-name file)
-                                      (memq system-type '(windows-nt ms-dos))))
-      (directory-files-recursively
-       base "\\.\\(org\\|html\\|css\\|js\\|png\\|jpe?g\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2?\\|ttf\\)\\'"
-       nil (lambda (dir)
-             (not (or (member (file-name-nondirectory (directory-file-name dir))
-                              '(".git" ".cache"))
-                      (string-prefix-p output (file-name-as-directory (expand-file-name dir))
-                                       (memq system-type '(windows-nt ms-dos))))))))
+     (delete-dups
+      (cl-loop for root in roots when (file-directory-p root)
+               append
+               (cl-remove-if
+                (lambda (file) (string-prefix-p output (expand-file-name file) windows))
+                (directory-files-recursively
+                 root "\\.\\(org\\|html\\|css\\|js\\|png\\|jpe?g\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2?\\|ttf\\)\\'"
+                 nil (lambda (dir)
+                       (not (or (member (file-name-nondirectory (directory-file-name dir))
+                                        '(".git" ".cache"))
+                                (string-prefix-p output (file-name-as-directory
+                                                        (expand-file-name dir)) windows))))))))
      #'string<)))
 
 (defun org-quickblog--source-snapshot ()
@@ -142,11 +146,14 @@
   "Rebuild preview when a source file changed."
   (let ((snapshot (org-quickblog--source-snapshot)))
     (unless (equal org-quickblog--source-snapshot snapshot)
-      (org-quickblog-publish)
-      ;; Keep the pre-build snapshot so edits made during the build are detected.
-      (setq org-quickblog--source-snapshot snapshot
-            org-quickblog--last-build-time (float-time))
-      (message "Blog rebuilt due to source changes"))))
+      ;; Remember failed snapshots too, so the timer waits for another edit.
+      (setq org-quickblog--source-snapshot snapshot)
+      (condition-case err
+          (progn
+            (org-quickblog-publish)
+            (setq org-quickblog--last-build-time (float-time))
+            (message "Blog rebuilt due to source changes"))
+        (error (message "Quickblog preview: %s" (error-message-string err)))))))
 
 (defun org-quickblog-preview-post (post)
   "Publish and open POST, a plist returned by the UI."

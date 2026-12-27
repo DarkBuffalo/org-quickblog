@@ -26,8 +26,10 @@
 (require 'ox-html)
 (require 'cl-lib)
 (require 'subr-x)
+(require 'seq)
 (require 'json)
 (require 'rx)
+(require 'org-quickblog-templates)
 (require 'org-quickblog-indexes)
 (require 'org-quickblog-features)
 
@@ -67,6 +69,12 @@
   :type 'boolean
   :group 'org-quickblog)
 
+(defcustom org-quickblog-recent-posts-limit 10
+  "Maximum number of recent posts on the home page.
+Nil displays all posts.  Zero hides the recent posts section in PaperMod."
+  :type '(choice (const :tag "Tous" nil) natnum)
+  :group 'org-quickblog)
+
 (defcustom org-quickblog-navigation
   '(("Accueil" . "index.html") ("Articles" . "archives.html") ("RSS" . "feed.xml"))
   "Navigation links as (LABEL . URL) pairs for the current blog."
@@ -74,9 +82,15 @@
   :group 'org-quickblog)
 
 (defcustom org-quickblog-theme 'denden
-  "Website theme.  Denden uses the adapted Denden example stylesheet."
+  "Website theme.  Use denden, classic, or a theme directory name as a symbol."
   :type '(choice (const :tag "Denden / Modus Vivendi" denden)
-                 (const :tag "Quickblog classique" classic))
+                 (const :tag "Quickblog classique" classic)
+                 (symbol :tag "Thème personnalisé"))
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-themes-directory nil
+  "Directory containing shared themes, or nil for the blog's themes directory."
+  :type '(choice (const :tag "Dans le blog" nil) directory)
   :group 'org-quickblog)
 
 (defcustom org-quickblog-menu-style 'transient
@@ -99,8 +113,14 @@ The value `ask' prompts for a style each time.  When
   :group 'org-quickblog)
 
 (defcustom org-quickblog-github-url "https://github.com/DarkBuffalo"
-  "Auteur du blog."
+  "URL du profil GitHub de l'auteur."
   :type 'string
+  :group 'org-quickblog)
+
+(defcustom org-quickblog-edit-url nil
+  "URL de base pour modifier les sources du blog, par exemple
+https://github.com/user/repo/edit/main/.  Nil masque le lien."
+  :type '(choice (const :tag "Masqué" nil) string)
   :group 'org-quickblog)
 
 (defcustom org-quickblog-mastodon-url nil
@@ -136,9 +156,12 @@ Supported settings are listed in `org-quickblog--blog-settings'."
     (email . org-quickblog-email)
     (url . org-quickblog-url)
     (github-url . org-quickblog-github-url)
+    (edit-url . org-quickblog-edit-url)
     (mastodon-url . org-quickblog-mastodon-url)
     (navigation . org-quickblog-navigation)
-    (theme . org-quickblog-theme))
+    (recent-posts-limit . org-quickblog-recent-posts-limit)
+    (theme . org-quickblog-theme)
+    (themes-directory . org-quickblog-themes-directory))
   "Map blog configuration keys to their variables.")
 
 (defvar org-quickblog--default-blog-settings nil)
@@ -178,14 +201,20 @@ Supported settings are listed in `org-quickblog--blog-settings'."
         (unless entry (user-error "Blog inconnu : %s" name))
         (dolist (setting (cdr entry))
           (unless (and (consp setting) (assq (car setting) org-quickblog--blog-settings)
-                       (or (and (eq (car setting) 'theme) (memq (cdr setting) '(denden classic)))
+                       (or (and (eq (car setting) 'theme) (symbolp (cdr setting))
+                                (cdr setting)
+                                (string-match-p "\\`[[:alnum:]_-]+\\'" (symbol-name (cdr setting))))
                            (and (eq (car setting) 'navigation)
                                 (listp (cdr setting))
                                 (cl-every (lambda (item)
                                             (and (consp item) (stringp (car item))
                                                  (stringp (cdr item))))
                                           (cdr setting)))
-                           (and (not (memq (car setting) '(navigation theme))) (stringp (cdr setting)))
+                           (and (eq (car setting) 'recent-posts-limit)
+                                (or (null (cdr setting))
+                                    (and (integerp (cdr setting)) (>= (cdr setting) 0))))
+                           (and (not (memq (car setting) '(navigation theme recent-posts-limit))) (stringp (cdr setting)))
+                           (and (eq (car setting) 'themes-directory) (null (cdr setting)))
                            (and (null (cdr setting))
                                 (memq (car setting) '(email github-url mastodon-url)))))
             (user-error "Paramètre de blog invalide : %S" setting))
@@ -261,6 +290,9 @@ Signals a user error if something is misconfigured."
   (unless (file-directory-p (org-quickblog--posts-directory))
     (user-error "Org-Quickblog: posts directory is invalid"))
 
+  (unless (file-regular-p (expand-file-name "index.org" org-quickblog-base-directory))
+    (user-error "Quickblog : index.org absent. Lancez M-x org-quickblog-create-index"))
+
   (unless (and org-quickblog-publish-directory
                (file-directory-p org-quickblog-publish-directory))
     (user-error "Org-Quickblog: public directory is not set")))
@@ -314,7 +346,7 @@ Signals a user error if something is misconfigured."
   (let ((result (replace-regexp-in-string
                  "</head>" "<meta name=\"color-scheme\" content=\"light dark\"></head>"
                  template t t)))
-    (when (eq org-quickblog-theme 'denden)
+    (when (org-quickblog--builtin-denden-p)
       (dolist (pair '(("class=\"page\"" . "class=\"page h-entry\"")
                       ("class=\"post\"" . "class=\"post h-entry\"")
                       ("class=\"post-title\"" . "class=\"post-title p-name\"")
@@ -326,9 +358,32 @@ Signals a user error if something is misconfigured."
 ;; Configuration org-publish avec org-thtml
 ;; ========================================
 
+(defun org-quickblog--publish-theme-attachment (plist filename pub-dir)
+  "Publish a theme asset unless the blog supplies its own copy."
+  (let* ((theme (org-quickblog--theme-directory))
+         (relative (file-relative-name filename theme))
+         (local (expand-file-name relative org-quickblog-base-directory)))
+    (unless (file-exists-p local)
+      (org-publish-attachment plist filename pub-dir))))
+
+(defun org-quickblog--static-exclude ()
+  "Exclude source directories from the blog's static publication."
+  (let* ((theme (org-quickblog--theme-directory))
+         (theme-parent (and theme (file-name-directory theme)))
+         (base (file-name-as-directory (expand-file-name org-quickblog-base-directory)))
+         (relative (and theme-parent (file-in-directory-p theme-parent base)
+                        (file-relative-name theme-parent base))))
+    (concat "\\(?:posts\\|drafts\\|templates\\|themes\\|www"
+            (if (and relative (not (equal relative "./")))
+                (concat "\\|" (regexp-quote (directory-file-name relative))) "")
+            "\\)/")))
+
 (defun org-quickblog-setup-project ()
   "Configure le projet org-publish avec org-thtml."
   (org-quickblog--require-org-thtml)
+  (when-let ((theme (org-quickblog--theme-directory)))
+    (unless (file-directory-p (expand-file-name "templates" theme))
+      (user-error "Quickblog theme templates directory not found: %s" theme)))
   (setq templated-html-site-url org-quickblog-url)
   (let ((projects
          `(("org-quickblog-posts"
@@ -339,9 +394,8 @@ Signals a user error if something is misconfigured."
            :publishing-directory ,(expand-file-name "posts" org-quickblog-publish-directory)
            :exclude "^sitemap\\.inc"
            ;; Options org-thtml
-           :html-template ,(templated-html-load-template
-                           (expand-file-name "templates/post.html"
-                                           org-quickblog-base-directory))
+           :html-template ,(templated-html--byte-compile
+                             (org-quickblog--load-template "post.html"))
            ;;:publishing-function org-html-publish-to-templated-html
            :publishing-function org-quickblog-publish-to-html
 
@@ -368,10 +422,11 @@ Signals a user error if something is misconfigured."
            :exclude ".*"
            :include ("index.org")
            :publishing-directory ,org-quickblog-publish-directory
+           :section-numbers nil
+           :with-toc nil
            ;; Options org-thtml
-           :html-template ,(templated-html-load-template
-                           (expand-file-name "templates/index.html"
-                                             org-quickblog-base-directory))
+           :html-template ,(templated-html--byte-compile
+                             (org-quickblog--load-template "index.html"))
            :publishing-function org-quickblog-publish-to-html)
 
           ("org-quickblog-pages"
@@ -382,9 +437,8 @@ Signals a user error if something is misconfigured."
            :publishing-directory ,org-quickblog-publish-directory
 
            ;; Options org-thtml
-           :html-template ,(templated-html-load-template
-                           (expand-file-name "templates/page.html"
-                                           org-quickblog-base-directory))
+           :html-template ,(templated-html--byte-compile
+                             (org-quickblog--load-template "page.html"))
            :publishing-function org-quickblog-publish-to-html
 
            ;; Options d'export
@@ -392,22 +446,32 @@ Signals a user error if something is misconfigured."
            :with-toc nil
            :with-date nil)
 
+          ,@(when (org-quickblog--theme-directory)
+              `(("org-quickblog-theme-static"
+                 :base-directory ,(org-quickblog--theme-directory)
+                 :publishing-directory ,org-quickblog-publish-directory
+                 :recursive t
+                 :exclude "^templates/"
+                 :base-extension "css\\|js\\|png\\|jpg\\|jpeg\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2\\|ttf"
+                 :publishing-function org-quickblog--publish-theme-attachment)))
           ("org-quickblog-static"
            :base-directory ,org-quickblog-base-directory
            :publishing-directory ,org-quickblog-publish-directory
            :recursive t
-           :exclude "\\(posts\\|drafts\\|templates\\|www\\).*"
+           :exclude ,(org-quickblog--static-exclude)
            :base-extension "css\\|js\\|png\\|jpg\\|jpeg\\|gif\\|svg\\|webp\\|pdf\\|ico\\|woff2\\|ttf"
            :publishing-function org-publish-attachment)
 
-          ("org-quickblog" :components ("org-quickblog-posts" "org-quickblog-index" "org-quickblog-pages" "org-quickblog-static")))))
+          ("org-quickblog" :components ("org-quickblog-posts" "org-quickblog-index" "org-quickblog-pages"
+                                        ,@(when (org-quickblog--theme-directory) '("org-quickblog-theme-static"))
+                                        "org-quickblog-static")))))
     ;; Do not discard unrelated org-publish projects owned by the user.
     (setq org-publish-project-alist
           (append projects
                   (cl-remove-if (lambda (project)
                                   (member (car project)
                                           '("org-quickblog-posts" "org-quickblog-index"
-                                            "org-quickblog-pages" "org-quickblog-static"
+                                            "org-quickblog-pages" "org-quickblog-static" "org-quickblog-theme-static"
                                             "org-quickblog")))
                                 org-publish-project-alist)))))
 
@@ -444,6 +508,77 @@ Signals a user error if something is misconfigured."
 
 
 ;; Fonction de publication personnalisée qui évite le bug "deleted buffer"
+(defun org-quickblog-recent-posts ()
+  "Return published posts newest first, respecting the home page limit."
+  (unless (or (null org-quickblog-recent-posts-limit)
+              (and (integerp org-quickblog-recent-posts-limit)
+                   (>= org-quickblog-recent-posts-limit 0)))
+    (user-error "La limite des articles récents doit être un entier positif ou nul, ou nil"))
+  (let* ((project (assoc "org-quickblog-posts" org-publish-project-alist))
+         (posts (cl-remove-if
+                 (lambda (post) (plist-get post :draft))
+                 (mapcar #'org-quickblog--parse-post (org-publish-get-base-files project))))
+         (dated (mapcar (lambda (post)
+                          (plist-put post :published (org-quickblog--index-date post)))
+                        posts)))
+    (setq dated (sort dated (lambda (a b)
+                              (time-less-p (plist-get b :published) (plist-get a :published)))))
+    (if org-quickblog-recent-posts-limit
+        (seq-take dated org-quickblog-recent-posts-limit)
+      dated)))
+
+(defun org-quickblog-post-breadcrumbs (root)
+  "Return the article breadcrumb HTML for a page with relative ROOT."
+  (concat
+   (format (concat "<nav class=\"post-breadcrumbs\" aria-label=\"Fil d'Ariane\">"
+                   "<a href=\"%sindex.html\">Accueil</a><span aria-hidden=\"true\">›</span>")
+           root)
+   (when org-quickblog-generate-indexes
+     (format "<a href=\"%s%s\">Articles</a><span aria-hidden=\"true\">›</span>"
+             root (or (and (boundp 'org-quickblog--archive-output)
+                           org-quickblog--archive-output) "archives.html")))
+   "</nav>"))
+
+(defun org-quickblog-post-metadata (file date)
+  "Return PaperMod-style metadata for Org source FILE and time DATE."
+  (when (and file (file-regular-p file))
+    (let ((author org-quickblog-author)
+          (words 0)
+          (months ["janvier" "février" "mars" "avril" "mai" "juin"
+                   "juillet" "août" "septembre" "octobre" "novembre" "décembre"]))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (let ((case-fold-search t))
+          (when (re-search-forward "^#\\+author:[ \t]*\\(.+\\)$" nil t)
+            (setq author (string-trim (match-string 1))))
+          (goto-char (point-min))
+          (while (re-search-forward "^#\\+.*$" nil t)
+            (replace-match ""))
+          (goto-char (point-min))
+          (while (re-search-forward "\\b\\w+\\b" nil t)
+            (cl-incf words))))
+      (let* ((minutes (max 1 (ceiling words 200.0)))
+             (month (and date (1- (string-to-number (format-time-string "%m" date)))))
+             (edit (and (stringp org-quickblog-edit-url)
+                        (string-match-p "\\`https?://" org-quickblog-edit-url)
+                        (concat (file-name-as-directory org-quickblog-edit-url)
+                                (mapconcat #'url-hexify-string
+                                           (split-string (file-relative-name file org-quickblog-base-directory) "/")
+                                           "/")))))
+        (concat
+         (when date
+           (format "<time datetime=\"%s\">%d %s %s</time> · "
+                   (format-time-string "%Y-%m-%d" date)
+                   (string-to-number (format-time-string "%d" date))
+                   (aref months month) (format-time-string "%Y" date)))
+         (format "%d min" minutes)
+         (when (and (stringp author) (not (string-empty-p author)))
+           (concat " · " (org-quickblog--escape author)))
+         (when edit
+           (format " | <a class=\"post-edit\" href=\"%s\">Suggérer une modification</a>"
+                   (org-quickblog--escape edit))))))))
+
 (defun org-quickblog-publish-to-html (plist filename pub-dir)
   "Fonction de publication qui évite le bug deleted buffer."
   (unless (and (file-in-directory-p filename (org-quickblog--posts-directory))
@@ -457,7 +592,8 @@ Signals a user error if something is misconfigured."
   (declare (indent 1) (debug (form body)))
   (let ((target (make-symbol "target")))
     `(let ((,target ,file))
-       (unless (or (file-exists-p ,target) (file-symlink-p ,target))
+       (unless (or (file-exists-p ,target) (file-symlink-p ,target)
+                   (org-quickblog--theme-has-file-p ,target))
          (with-temp-buffer
            ,@body
            (write-region (point-min) (point-max) ,target nil 'silent nil 'excl))))))
@@ -773,6 +909,32 @@ pre.src code {
     (message "CSS créés dans %s" css-dir)))
 
 ;;;###autoload
+(defun org-quickblog-create-index ()
+  "Create the blog's index.org if it is missing."
+  (interactive)
+  (org-quickblog--ensure-blog)
+  (make-directory org-quickblog-base-directory t)
+  (let ((file (expand-file-name "index.org" org-quickblog-base-directory)))
+    (when (file-exists-p file)
+      (user-error "Le fichier existe déjà : %s" file))
+    (let ((coding-system-for-write 'utf-8-unix))
+      (with-temp-buffer
+        (insert (format "#+TITLE: %s\n#+DESCRIPTION: %s\n\n* Bienvenue\n"
+                        org-quickblog-title org-quickblog-description))
+        (write-region (point-min) (point-max) file nil 'silent nil 'excl)))
+    (message "Page d’accueil créée dans %s" file)))
+
+;;;###autoload
+(defun org-quickblog-open-index ()
+  "Open the current blog's index.org for editing, creating it if needed."
+  (interactive)
+  (org-quickblog--ensure-blog)
+  (let ((file (expand-file-name "index.org" org-quickblog-base-directory)))
+    (unless (file-exists-p file)
+      (org-quickblog-create-index))
+    (find-file file)))
+
+;;;###autoload
 (defun org-quickblog-create-sample-content ()
   "Crée du contenu d'exemple."
   (interactive)
@@ -922,6 +1084,17 @@ N'hésitez pas à me contacter si vous avez des questions !
               (push (file-relative-name output org-quickblog-publish-directory) outputs))))))
     (sort (delete-dups outputs) #'string<)))
 
+(defun org-quickblog--directory-signature (directory)
+  "Return content hashes for files under DIRECTORY."
+  (when (and directory (file-directory-p directory))
+    (mapcar (lambda (file)
+              (cons (file-relative-name file directory)
+                    (with-temp-buffer
+                      (set-buffer-multibyte nil)
+                      (insert-file-contents-literally file)
+                      (secure-hash 'sha256 (current-buffer)))))
+            (sort (directory-files-recursively directory ".") #'string<))))
+
 (defun org-quickblog--build-signature ()
   "Hash settings and templates that require a full rebuild when changed."
   (let ((templates (expand-file-name "templates" org-quickblog-base-directory)))
@@ -930,16 +1103,10 @@ N'hésitez pas à me contacter si vous avez des questions !
      (prin1-to-string
       (list org-quickblog-version org-quickblog-url org-quickblog-title
             org-quickblog-description org-quickblog-author org-quickblog-email
-            org-quickblog-github-url org-quickblog-mastodon-url
-            (and (file-directory-p templates)
-                 (mapcar (lambda (file)
-                           (cons (file-relative-name file templates)
-                                 (with-temp-buffer
-                                   (set-buffer-multibyte nil)
-                                   (insert-file-contents-literally file)
-                                   (secure-hash 'sha256 (current-buffer)))))
-                         (sort (directory-files-recursively templates ".")
-                               #'string<))))))))
+            org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
+            org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
+            (org-quickblog--directory-signature templates)
+            (org-quickblog--directory-signature (org-quickblog--theme-directory)))))))
 
 (defun org-quickblog--read-manifest (file)
   "Read FILE, returning nil if it is absent or invalid."
@@ -1100,6 +1267,11 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
         (error "Quickblog index would overwrite an unmanaged file: %s" name)))
     (let ((org-publish-use-timestamps-flag t))
       (org-publish-project "org-quickblog" rebuild))
+    ;; The home page may depend on posts even when index.org is unchanged.
+    (unless rebuild
+      (let ((org-publish-use-timestamps-flag nil))
+        (org-publish-file (expand-file-name "index.org" org-quickblog-base-directory)
+                          (assoc "org-quickblog-index" org-publish-project-alist) t)))
     (org-quickblog--write-indexes indexes)
     (org-quickblog--write-indexes features)
     (org-quickblog--enrich-pages (append html-outputs index-names))

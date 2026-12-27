@@ -120,6 +120,57 @@ Only header and footer includes are supported for generated pages."
              (cons "site-title" (org-quickblog--escape org-quickblog-title))
              (cons "contents" body) (cons "root" root))))))
 
+(defun org-quickblog--archive-html (posts)
+  "Render date-sorted POSTS as an archive grouped by year and month."
+  (let ((months ["janvier" "février" "mars" "avril" "mai" "juin"
+                 "juillet" "août" "septembre" "octobre" "novembre" "décembre"])
+        (remaining posts)
+        sections)
+    (while remaining
+      (let* ((year (format-time-string "%Y" (plist-get (car remaining) :published)))
+             year-posts month-sections)
+        (while (and remaining
+                    (equal year (format-time-string "%Y" (plist-get (car remaining) :published))))
+          (push (pop remaining) year-posts))
+        (setq year-posts (nreverse year-posts))
+        (let ((count (length year-posts)))
+          (while year-posts
+            (let* ((month (format-time-string "%m" (plist-get (car year-posts) :published)))
+                   month-posts)
+              (while (and year-posts
+                          (equal month (format-time-string "%m" (plist-get (car year-posts) :published))))
+                (push (pop year-posts) month-posts))
+              (setq month-posts (nreverse month-posts))
+              (push
+               (format (concat "<div class=\"archive-month\"><h3>%s <sup>%d</sup></h3>"
+                               "<div class=\"archive-entries\">%s</div></div>")
+                       (capitalize (aref months (1- (string-to-number month))))
+                       (length month-posts)
+                       (mapconcat
+                        (lambda (post)
+                          (let* ((date (plist-get post :published))
+                                 (file (plist-get post :file))
+                                 (title (or (plist-get post :title) (file-name-base file))))
+                            (format (concat "<article class=\"archive-entry\"><h4><a href=\"%s\">%s</a></h4>"
+                                            "<div class=\"archive-meta\"><time datetime=\"%s\">%s</time>%s</div></article>")
+                                    (org-quickblog--post-url-path file)
+                                    (org-quickblog--escape title)
+                                    (format-time-string "%Y-%m-%d" date)
+                                    (format "%d %s %s" (string-to-number (format-time-string "%d" date))
+                                            (aref months (1- (string-to-number month)))
+                                            (format-time-string "%Y" date))
+                                    (if (and (boundp 'org-quickblog-author)
+                                             (stringp org-quickblog-author)
+                                             (not (string-empty-p org-quickblog-author)))
+                                        (concat " · " (org-quickblog--escape org-quickblog-author)) ""))))
+                        month-posts "\n"))
+               month-sections)))
+          (push (format "<section class=\"archive-year\"><h2>%s <sup>%d</sup></h2>%s</section>"
+                        year count (mapconcat #'identity (nreverse month-sections) "\n"))
+                sections))))
+    (concat "<div class=\"archive-list\">"
+            (mapconcat #'identity (nreverse sections) "\n") "</div>")))
+
 (defun org-quickblog--generated-indexes ()
   "Return an alist of relative output names and contents for public posts."
   (let* ((project (assoc "org-quickblog-posts" org-publish-project-alist))
@@ -193,9 +244,7 @@ Only header and footer includes are supported for generated pages."
                "</channel></rss>\n")))
         (append
          (list (cons "archives.html"
-                     (org-quickblog--index-page "Archives"
-                                               (concat (links posts "")
-                                                       "<p>" tag-links "</p>") ""))
+                     (org-quickblog--index-page "Archives" (org-quickblog--archive-html posts) ""))
                (cons "tags.html"
                      (org-quickblog--index-page
                       "Tags" tag-cloud "" "tags.html"))
