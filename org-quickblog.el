@@ -75,6 +75,13 @@ Nil displays all posts.  Zero hides the recent posts section in PaperMod."
   :type '(choice (const :tag "Tous" nil) natnum)
   :group 'org-quickblog)
 
+(defcustom org-quickblog-mathjax-url
+  "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"
+  "URL du script MathJax pour les formules LaTeX.
+Nil désactive son ajout automatique.  Une URL locale est également possible."
+  :type '(choice (const :tag "Désactivé" nil) string)
+  :group 'org-quickblog)
+
 (defcustom org-quickblog-navigation
   '(("Accueil" . "index.html") ("Articles" . "archives.html") ("RSS" . "feed.xml"))
   "Navigation links as (LABEL . URL) pairs for the current blog."

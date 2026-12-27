@@ -130,6 +130,19 @@ ROOT is the relative path from the current page to the site root."
    (concat (regexp-quote start) "\\(?:.\\|\n\\)*?" (regexp-quote end))
    replacement html t t))
 
+(defun org-quickblog--mathjax-script (html)
+  "Return a MathJax script tag when HTML contains LaTeX delimiters."
+  (let ((case-fold-search t))
+    (if (and (stringp org-quickblog-mathjax-url)
+             (not (string-empty-p org-quickblog-mathjax-url))
+             (or (string-search "\\(" html)
+                 (string-search "\\[" html)
+                 (string-search "\\begin{" html))
+             (not (string-match-p "<script[^>]*mathjax[^>]*>" html)))
+        (format "<script defer src=\"%s\"></script>\n"
+                (org-quickblog--escape org-quickblog-mathjax-url))
+      "")))
+
 (defun org-quickblog--enrich-page (relative source)
   "Add site features and metadata to RELATIVE output generated from SOURCE."
   (let ((file (expand-file-name relative org-quickblog-publish-directory)))
@@ -151,6 +164,7 @@ ROOT is the relative path from the current page to the site root."
              (card (and source (file-in-directory-p source (org-quickblog--posts-directory))
                         (org-quickblog--output-name (org-quickblog--card-name source))))
              (head (concat "<!-- qb-head-start -->\n"
+                           (org-quickblog--mathjax-script html)
                            (if (org-quickblog--builtin-denden-p)
                                (concat "<link rel=\"stylesheet\" href=\"" root "css/denden-theme.css\">\n")
                              "")
