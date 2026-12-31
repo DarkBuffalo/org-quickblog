@@ -235,9 +235,11 @@ dans votre fichier d'initialisation.
 
 * Project
 - [ ] comments (https://giscus.app/fr)
+- [ ] export via FTP
+- [X] Github integration
 - [X] template
 - [X] Preview (httpd)
-- [ ] UI
+- [X] UI
 - [X] Multiblog
 
 
