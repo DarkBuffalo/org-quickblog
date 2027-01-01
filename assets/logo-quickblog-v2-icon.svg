@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="136" height="136" viewBox="0 0 136 136" role="img" aria-label="org-quickblog">
+  <circle cx="68" cy="68" r="64" fill="#60429a"/>
+  <path d="M37 48 46 22 53 40Z" fill="#e7bc69"/>
+  <path d="M98 37C74 29 44 43 35 65c-9 23 5 41 29 42 13 1 25-4 36-12-19 6-37 5-44-5-3-4-4-8-3-12 15 3 28 1 39-7L58 72c3-8 9-14 17-18l-7 12 23-5 16-23-23 7Z" fill="#f6f1ff"/>
+  <path d="m88 66-23 25h17l-7 23 33-36H88l10-15Z" fill="#e7bc69" stroke="#60429a" stroke-width="3" stroke-linejoin="round"/>
+</svg>
