@@ -4,6 +4,28 @@
 (require 'cl-lib)
 (require 'org-quickblog)
 
+(ert-deftest org-quickblog-test-curl-unicode-path ()
+  (let* ((dir (make-temp-file "quickblog-test-" t))
+         (file (expand-file-name "écran.html" dir))
+         (system-type 'windows-nt)
+         staged)
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "Contenu"))
+          (cl-letf (((symbol-function 'call-process-region)
+                     (lambda (_start _end program _delete _buffer _display &rest args)
+                       (should (equal program "curl"))
+                       (let ((upload (cadr (member "--upload-file" args))))
+                         (should (string-prefix-p "quickblog-upload-" upload))
+                         (setq staged (expand-file-name upload default-directory))
+                         (should (file-regular-p staged))
+                         (should (equal (with-temp-buffer (insert-file-contents staged) (buffer-string))
+                                        "Contenu")))
+                       0)))
+            (should (zerop (org-quickblog--curl-upload file "ftp://example.org/test" "" nil))))
+          (should-not (file-exists-p staged)))
+      (delete-directory dir t))))
+
 (ert-deftest org-quickblog-test-publish-deploys-only-after-build ()
   (let ((org-quickblog-ftp-url "ftp://example.org/public_html/") calls)
     (cl-letf (((symbol-function 'org-quickblog--ensure-blog) #'ignore)

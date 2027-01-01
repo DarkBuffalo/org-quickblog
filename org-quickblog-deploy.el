@@ -28,6 +28,33 @@
          (equal (file-relative-name file directory) ".quickblog-manifest.json")))
    (directory-files-recursively directory ".")))
 
+(defun org-quickblog--curl-upload (file target config buffer)
+  "Upload FILE to TARGET using CONFIG on stdin, writing diagnostics to BUFFER.
+On Windows, stage non-ASCII paths under an ASCII filename so curl can
+open the file regardless of its command-line encoding."
+  (let* ((stage (and (eq system-type 'windows-nt)
+                     (cl-some (lambda (char) (> char 127)) (string-to-list file))))
+         (temporary (and stage (make-temp-file "quickblog-upload-"))))
+    (unwind-protect
+        (progn
+          (when temporary (copy-file file temporary t))
+          (let* ((default-directory (if temporary
+                                        (file-name-directory temporary)
+                                      default-directory))
+                 (upload (if temporary (file-name-nondirectory temporary)
+                           (expand-file-name file)))
+                 (args (append '("--disable" "--config" "-" "--fail" "--silent" "--show-error"
+                                 "--ftp-create-dirs" "--globoff")
+                               (unless org-quickblog-ftp-allow-plaintext '("--ssl-reqd"))
+                               (list "--upload-file" upload "--url" target)))
+                 (coding-system-for-write 'utf-8-unix))
+            (with-temp-buffer
+              (insert config)
+              (apply #'call-process-region (point-min) (point-max)
+                     "curl" nil buffer nil args))))
+      (when (and temporary (file-exists-p temporary))
+        (delete-file temporary)))))
+
 ;;;###autoload
 (defun org-quickblog-deploy-ftp ()
   "Upload the existing published site with curl over FTP with TLS.
@@ -59,16 +86,9 @@ Existing remote files are overwritten.  Remote files are never deleted."
                 (let* ((relative (file-relative-name file base))
                        (target (concat url (mapconcat #'url-hexify-string
                                                        (split-string relative "/") "/")))
-                       (args (append '("--disable" "--config" "-" "--fail" "--silent" "--show-error"
-                                       "--ftp-create-dirs" "--globoff")
-                                     (unless org-quickblog-ftp-allow-plaintext '("--ssl-reqd"))
-                                     (list "--upload-file" (expand-file-name file) "--url" target))))
-                  (with-temp-buffer
-                    (insert config)
-                    (let ((status (apply #'call-process-region (point-min) (point-max)
-                                         "curl" nil buffer nil args)))
-                      (unless (and (integerp status) (zerop status))
-                        (error "Échec FTP pour %s (curl %s). Voir *Quickblog FTP*" relative status))))
+                       (status (org-quickblog--curl-upload file target config buffer)))
+                  (unless (and (integerp status) (zerop status))
+                    (error "Échec FTP pour %s (curl %s). Voir *Quickblog FTP*" relative status))
                   (cl-incf count)))
               (message "%d fichiers envoyés par FTP" count))
           (setq password nil config nil))))))
