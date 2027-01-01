@@ -1,279 +1,148 @@
-#+title: org-quickblog
+#+title: Org Quickblog
 #+author: DarkBuffalo
 
-#+HTML: <img src="assets/logo-quickblog-v2.png" align="right" width="150">
+#+HTML: <img src="assets/logo-quickblog-v2.png" align="right" width="300" alt="Quickblog logo">
 
+Org Quickblog is a static blog generator for Emacs. Write posts in Org mode,
+preview them locally, and publish your site using FTP or GitHub Pages.
+
+* Features
+
+- Org mode posts, pages, drafts, tags, archives and RSS
+- External themes, including PaperMod
+- Local preview with automatic rebuilding
+- FTP/FTPS deployment and GitHub Pages workflows
+- Optional giscus comments and MathJax
+- Downloadable Org sources for published posts
+- Multiple blog configurations
+
+
+#+HTML: <img src="assets/menu.png" width="500">
 
 
 * Installation
-Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml]] et ajoutez son répertoire à =load-path=. Installez également le dépôt des thèmes =quickblog-themes=. La prévisualisation locale est optionnelle et requiert le paquet Emacs =simple-httpd=.
 
-#+begin_src elisp
-  (package! org-quickblog
-    :straight (:local-repo "~/Git/org-quickblog/")
-    :config
-    (setq org-quickblog-recent-posts-limit 5)
-    :custom
-    (org-quickblog-themes-directory "~/Git/quickblog-themes/")
-    (org-quickblog-bloglist
-     '(("Personnel"
-        (base-directory . "~/Org/site/mon-blog/")
-        (publish-directory . "~/Documents/www/monblog/")
-        (title . "Studio Buffalo")
-        (description . "Emacs, Dev, Art et autres...")
-        (url . "https://example.org"))
-       ("Quickblog"
-        (base-directory . "~/Org/site/newblog/")
-        (publish-directory . "~/Documents/www/newblog/")
-        (title . "Org-Quickblog")
-        (description . "Créer des sites rapidement via org-publish")
-        (url . "https://tech.example.org")
-        (theme . papermod)
-        (navigation . (("Accueil" . "index.html")
-                       ("Blog" . "archives.html")
-                       ("Tags" . "tags.html")
-                       ("RSS" . "feed.xml")))))))
+Clone the three repositories.
 
+#+begin_src sh
+git clone https://github.com/DarkBuffalo/org-quickblog.git
+git clone https://github.com/DarkBuffalo/org-thtml.git
+git clone https://github.com/DarkBuffalo/quickblog-themes.git
 #+end_src
 
-* Déploiement FTP
-Installez =curl=. La prévisualisation et la construction restent locales.
-Configurez le répertoire distant, par exemple
+Add their paths to your Emacs configuration. Adjust the paths to match your
+installation. Emacs 29 or later and Org 9.6 or later are required.
 
 #+begin_src emacs-lisp
-(setq org-quickblog-ftp-url "ftp://example.org/public_html/")
+(add-to-list 'load-path "~/Git/org-quickblog/")
+(add-to-list 'load-path "~/Git/org-thtml/")
+(require 'org-quickblog)
+
+(setq org-quickblog-themes-directory "~/Git/quickblog-themes/"
+      org-quickblog-theme 'papermod
+      org-quickblog-base-directory "~/blogs/my-blog/"
+      org-quickblog-publish-directory "~/blogs/my-blog/www/"
+      org-quickblog-title "My Blog"
+      org-quickblog-url "https://example.org")
 #+end_src
 
-Lancez =M-x org-quickblog-publish= ou la touche =P= du menu Transient.
-La commande génère le site puis lance le transfert FTP.
-La commande demande les identifiants et une confirmation. Elle envoie les
-fichiers du répertoire publié et écrase les fichiers distants de même nom.
-Elle ne supprime aucun fichier distant. TLS est requis par défaut.
-Pour un serveur ancien sans TLS, =org-quickblog-ftp-allow-plaintext= peut
-être activé explicitement. Les identifiants seraient alors transmis en clair.
+For the dashboard menu, install =transient= if needed. Local preview requires
+=simple-httpd=.
 
-* Commentaires giscus
-Activez GitHub Discussions sur le dépôt de discussion et installez
-l'application giscus. Sur [[https://giscus.app/fr][giscus.app]], récupérez les
-identifiants du dépôt et de la catégorie, puis configurez Quickblog
+* Getting started
+
+1. Run =M-x org-quickblog-init= to create the blog structure.
+2. Edit =index.org= and add posts in =posts/=. Keep unfinished posts in
+   =drafts/=.
+3. Run =M-x org-quickblog= to open the dashboard.
+
+#+begin_src org
+#+title: Hello World
+#+date: 2026-01-01
+#+tags: emacs org
+#+description: My first post.
+
+* Introduction
+Hello from Org mode!
+#+end_src
+
+* Build and publish
+
+| Command                           | Action                          |
+|-----------------------------------+---------------------------------|
+| =org-quickblog-build=              | Build locally                   |
+| =org-quickblog-preview-server=     | Preview locally in the browser |
+| =org-quickblog-publish=            | Build and upload via FTP/FTPS   |
+| =org-quickblog-create-github-workflow= | Generate GitHub Pages workflow |
+
+In the dashboard, =p= starts preview, =b= builds locally, and =P= publishes.
+Preview and build never upload files.
+
+** FTP/FTPS
+
+Install =curl= and set the FTP destination.
+
+#+begin_src emacs-lisp
+(setq org-quickblog-ftp-url "ftp://ftp.example.org:21/public_html/")
+#+end_src
+
+Run =M-x org-quickblog-publish=. Quickblog asks for credentials and confirmation.
+TLS is required by default. Existing remote files with matching names are
+overwritten; remote files are never deleted.
+
+** GitHub Pages
+
+Run =M-x org-quickblog-create-github-workflow= in the active blog. Commit the
+generated =.github/= files and enable GitHub Actions under Settings → Pages.
+The workflow expects public dependency repositories.
+
+* Configuration
+
+** Multiple blogs
+
+#+begin_src emacs-lisp
+(setq org-quickblog-bloglist
+      '(("Personal"
+         (base-directory . "~/blogs/personal/")
+         (title . "Personal Blog")
+         (language . "en")
+         (url . "https://personal.example.org"))
+        ("Notes"
+         (base-directory . "~/blogs/notes/")
+         (title . "Notes")
+         (language . "fr")
+         (url . "https://notes.example.org"))))
+#+end_src
+
+Use =M-x org-quickblog-select-blog= to switch blogs.
+
+** Themes
+
+Themes live in [[https://github.com/DarkBuffalo/quickblog-themes][quickblog-themes]].
+Set =org-quickblog-theme= to select one. Use
+=M-x org-quickblog-create-templates= to copy missing templates into the blog
+for customization.
+
+** Comments
+
+Enable GitHub Discussions and install the giscus app on a public repository.
+Get the IDs from [[https://giscus.app/][giscus.app]].
 
 #+begin_src emacs-lisp
 (setq org-quickblog-giscus
-      '(:repo "proprietaire/depot"
-        :repo-id "ID_DU_DEPOT"
+      '(:repo "owner/comments"
+        :repo-id "REPO_ID"
         :category "Announcements"
-        :category-id "ID_DE_LA_CATEGORIE"
-        :lang "fr"
-        :theme "preferred_color_scheme"))
+        :category-id "CATEGORY_ID"
+        :lang "en"))
 #+end_src
 
-Après publication, les articles affichent les discussions associées à leur
-chemin URL. Pour désactiver les commentaires sur un article, ajoutez
-=#+GISCUS: no= dans son fichier Org. Pour tout désactiver, utilisez
-=(setq org-quickblog-giscus nil)=. Les lecteurs se connectent à GitHub pour
-commenter. Régénérez le workflow GitHub si vous utilisez cette publication
-et souhaitez y transmettre les nouveaux réglages.
+Add =#+GISCUS: no= to a post to disable its comments.
 
-* GitHub Pages et intégration continue
-Dans le blog actif, lancez =M-x org-quickblog-create-github-workflow=.
-La commande crée =.github/workflows/publish.yml= et =.github/build.el=.
-Les dépôts sont détectés depuis les remotes Git lorsque possible. Si le
-dépôt des thèmes n'a pas de remote GitHub, la commande demande son nom.
+* Notes
 
-Vous pouvez définir les dépôts avant la génération avec les variables
-=org-quickblog-github-repository=, =org-quickblog-github-thtml-repository=
-et =org-quickblog-github-themes-repository= au format =propriétaire/dépôt=.
-Le workflow fourni clone des dépôts publics. Pour des dépôts privés,
-adaptez l'authentification GitHub Actions.
-
-Dans GitHub, sélectionnez **Settings → Pages → Build and deployment →
-GitHub Actions**, puis poussez les fichiers générés sur la branche =main=.
-Les pull requests vers =main= vérifient la génération. Les pushs sur =main=
-déploient le site. L'exécution manuelle est aussi disponible dans Actions.
-L'URL publique est fournie par GitHub Pages au script de génération.
-
-La configuration du blog actif est copiée dans =build.el= lors de la
-génération. Modifiez ce fichier si vos réglages changent. Les sources Org
-doivent se trouver à la racine du dépôt. Les thèmes doivent être à la racine
-du dépôt des thèmes. Les fichiers existants sont préservés. Utilisez
-=C-u M-x org-quickblog-create-github-workflow= pour demander leur remplacement.
-
-
-* Plusieurs blogs
-Définissez une liste de configurations nommées dans votre fichier
-d'initialisation Emacs.
-
-#+begin_src elisp
-  (setq org-quickblog-bloglist
-        '(("Personnel"
-           (base-directory . "~/blogs/perso/")
-           (publish-directory . "www/")
-           (title . "Mon blog personnel")
-           (url . "https://example.org"))
-          ("Technique"
-           (base-directory . "~/blogs/tech/")
-           (title . "Notes techniques")
-           (url . "https://tech.example.org"))))
-#+end_src
-
-Utilisez =;= dans le tableau de bord ou =M-x org-quickblog-select-blog=.
-Une sélection vide restaure la configuration initiale. Les réglages non
-précisés sont repris de cette configuration. Le répertoire de publication
-par défaut d'un blog sélectionné est son sous-répertoire =www/=.
-Le serveur de prévisualisation est arrêté lors du changement de blog.
-
-* Publication
-Utilisez =M-x org-quickblog-init= pour créer les fichiers de départ, puis
-=M-x org-quickblog-build= pour générer le site localement. Les constructions suivantes
-réutilisent les horodatages d’Org pour les fichiers inchangés. Un changement
-de template ou de configuration du blog déclenche une reconstruction complète.
-Utilisez un préfixe (=C-u M-x org-quickblog-build=) pour la forcer.
-La touche =p= lance la prévisualisation locale avec actualisation automatique.
-La touche =b= construit le site localement. Aucun de ces parcours ne transfère
-de fichiers vers le serveur FTP. La commande =org-quickblog-publish= génère
-le site puis le déploie sur le serveur FTP configuré.
-
-Quickblog conserve un manifeste =.quickblog-manifest.json= dans le répertoire
-de publication. Après une publication réussie, les pages HTML enregistrées
-dans ce manifeste et devenues obsolètes sont supprimées. Les fichiers inconnus
-du manifeste sont conservés. Les pages générées avant la création du manifeste
-ne sont pas supprimées automatiquement.
-
-** Archives et RSS
-La publication génère =archives.html=, une page par tag sous =tags/=
-et le flux RSS =feed.xml=. Les brouillons sont exclus. Les descriptions RSS
-proviennent de =#+DESCRIPTION:= ou du titre de l'article.
-Configurez =org-quickblog-url= avec l'URL publique du blog pour obtenir
-des liens RSS corrects. Les pages d'archives utilisent les feuilles CSS du blog.
-
-Pour désactiver ces sorties, configurez
-=(setq org-quickblog-generate-indexes nil)=. Les fichiers précédemment
-générés et enregistrés dans le manifeste seront alors retirés.
-
-Si un fichier =archives.html= non géré existe déjà et diffère de l'archive
-générée, Quickblog utilise =quickblog-archives.html= et adapte le lien du
-menu. Un fichier identique à la sortie attendue peut être repris dans le
-manifeste après une publication interrompue.
-La même règle s'applique à =feed.xml= avec le nom de repli
-=quickblog-feed.xml=.
-
-La résolution couvre aussi l'index de recherche, les cartes, les pages par
-tag et la version de rechargement. Si une sortie existante diffère et
-n'appartient pas au manifeste, Quickblog choisit un nom préfixé par
-=quickblog-= et met à jour les références générées. Les fichiers inconnus
-restent en place. Le script de recherche fourni est mis à jour uniquement
-s'il correspond exactement à l'ancienne version fournie.
-
-** Navigation et fonctions du site
-À la publication, Quickblog ajoute au HTML un menu configurable, un choix
-de thème clair/sombre/système, une palette de recherche et les métadonnées
-SEO et Open Graph. La palette s'ouvre avec =Ctrl+K= ou =Cmd+K=.
-Elle utilise =search-index.json=. Les cartes de partage SVG sont générées
-dans =cards/=. Certains réseaux sociaux demandent des images PNG.
-
-Configurez les liens globalement ou dans une entrée de =org-quickblog-bloglist=
-avec la clé =navigation=.
-
-#+begin_src elisp
-  (setq org-quickblog-navigation
-        '(("Accueil" . "index.html")
-          ("Articles" . "archives.html")
-          ("À propos" . "about.html")
-          ("RSS" . "feed.xml")))
-#+end_src
-
-Dans un template personnalisé, incluez le menu avec
-={{:include navigation.html}}= ou incluez votre propre =menu.html=.
-Le template =navigation.html= peut parcourir les liens avec
-={{:each (org-quickblog-template-navigation root)}}= puis
-={{(plist-get item :title)}}= et ={{(plist-get item :url)}}= avant
-={{:endeach}}=. Le paramètre =root= adapte les chemins à la page courante.
-Le modèle par défaut inclut =navigation-link.html= à l'intérieur de la boucle.
-Incluez explicitement le modèle de navigation dans votre en-tête.
-Pour conserver la recherche et le sélecteur de thème, gardez la classe
-=quickblog-navigation= et les attributs =data-qb-index=, =data-qb-version=
-du modèle de navigation.
-
-Les pages générées utilisent =templates/archives.html=, =templates/tags.html=
-pour la liste des tags et =templates/tag.html= pour chaque tag. Ces modèles
-acceptent ={{title}}=, ={{site-title}}=, ={{contents}}=, ={{root}}= et les
-inclusions comme ={{:include "header.html"}}= et ={{:include "footer.html"}}=.
-Lors de la publication, ces pages utilisent le moteur org-thtml, avec ses
-inclusions, conditions et expressions Lisp.
-Exécutez =M-x org-quickblog-create-templates= pour copier les modèles du thème dans le blog et les personnaliser.
-Les fichiers existants sont conservés. Ajoutez =("Tags" . "tags.html")=
-à =org-quickblog-navigation= pour afficher un lien vers la liste des tags.
-
-** Thèmes externes
-Quickblog utilise un thème externe. =papermod= est sélectionné par défaut.
-Installez le dépôt =quickblog-themes= et indiquez son chemin si nécessaire.
-
-#+begin_src elisp
-  (setq org-quickblog-themes-directory "~/quickblog-themes/"
-        org-quickblog-theme 'papermod)
-#+end_src
-
-Sans chemin explicite, Quickblog cherche le thème dans =themes/<nom>/=
-du blog, puis dans le dépôt voisin =quickblog-themes/= du paquet Lisp.
-Un thème absent ou incomplet provoque une erreur à la publication.
-Chaque thème contient =templates/= et peut fournir =css/=, =js/=
-et des images.
-
-Les modèles du blog dans =templates/= ont priorité sur ceux du thème,
-y compris pour les partials. Une inclusion est relative au fichier qui la
-contient. Par exemple, créez =templates/partials/menu.html= pour remplacer
-uniquement ce partial. ={{root}}= désigne le chemin relatif vers la racine.
-
-=M-x org-quickblog-create-templates= copie les modèles manquants du thème
-dans le blog. Les fichiers existants sont conservés. Une fois copiés, ces
-modèles locaux restent prioritaires lors des changements de thème.
-Les ressources locales du blog restent également prioritaires.
-Les changements de thème déclenchent une reconstruction.
-
-Pour les fonctionnalités communes, Quickblog installe les fichiers CSS et
-JavaScript uniquement s'ils sont absents. Après modification des sources
-dans =assets/=, régénérez =org-quickblog-assets.el= avec
-=python scripts/update-bundled-assets.py=.
-
-Le navigateur local se recharge après une reconstruction grâce à
-=build-version.txt=. Lancez =M-x org-quickblog-lint= pour vérifier les titres,
-les attributs alt et les liens locaux.
-
-* Interface
-Le tableau de bord utilise les colonnes natives de =tabulated-list-mode=.
-Les dates, titres, tags et états ont des couleurs distinctes, personnalisables
-via les faces =org-quickblog-*-face=. Le tri reste accessible avec =s= et =S=.
-
-Ouvrez =M-x org-quickblog=. La touche =/= filtre en direct les titres,
-noms de fichiers et tags. Validez avec Entrée ou annulez avec =C-g=.
-La touche =D= parcourt les vues tous les articles, brouillons et articles
-prêts. =f= filtre par tag et =F= efface tous les filtres. Les brouillons
-portent la mention « Brouillon » dans la liste.
-
-La touche =p= démarre le serveur de prévisualisation et ouvre le site dans
-le navigateur. Elle nécessite =simple-httpd=. La touche =v= est désactivée.
-
-** Menu Transient
-Le menu s'affiche à l'ouverture de =M-x org-quickblog=. Utilisez =m= depuis
-le tableau de bord ou =M-x org-quickblog-menu= pour le rouvrir.
-Le menu regroupe les actions par articles, navigation, affichage et site.
-Les touches =j= et =k= parcourent les articles depuis le menu. Le tri et
-les filtres peuvent être modifiés en gardant le menu ouvert.
-Le paquet Emacs =transient= est requis pour ce menu.
-Pour ouvrir uniquement le tableau de bord, configurez
-=(setq org-quickblog-show-menu nil)=.
-
-Vous pouvez aussi choisir le style avec =M= dans le tableau de bord ou
-dans le menu Transient. Ce choix reste actif pendant la session Emacs.
-Pour le conserver entre les sessions, configurez une des valeurs suivantes
-dans votre fichier d'initialisation.
-
-#+begin_src elisp
-  (setq org-quickblog-menu-style 'transient) ; menu groupé
-  ;; (setq org-quickblog-menu-style 'dashboard) ; tableau de bord seul
-  ;; (setq org-quickblog-menu-style 'ask) ; demander à chaque ouverture
-#+end_src
-
+Published posts include a downloadable copy of their Org source. Check for
+private notes before publishing.
 
 * Project
 - [X] comments (https://giscus.app/fr)
@@ -285,16 +154,15 @@ dans votre fichier d'initialisation.
 - [X] Multiblog
 
 
-#+BEGIN: github-commits :user DarkBuffalo :repo org-quickblog :n 5
 * Latest commits
 
 #+BEGIN: github-commits :user "DarkBuffalo" :repo "org-quickblog" :n 5
 * Latest commits
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/a825842][a825842]] - fix: logo
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/1b57fa7][1b57fa7]] - docs: progress
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/51e3588][51e3588]] - fix: FTP
 - [[https://github.com/DarkBuffalo/org-quickblog/commit/0c7b80f][0c7b80f]] - feat: org-source-downloads
 - [[https://github.com/DarkBuffalo/org-quickblog/commit/7050efa][7050efa]] - feat: FTP deploy
-- [[https://github.com/DarkBuffalo/org-quickblog/commit/e840180][e840180]] - fix: Giscus Comments
-- [[https://github.com/DarkBuffalo/org-quickblog/commit/d3cb0f5][d3cb0f5]] - feat: Github CI
-- [[https://github.com/DarkBuffalo/org-quickblog/commit/9fe9d4c][9fe9d4c]] - feat: Github deploy
 
 #+END:
 
