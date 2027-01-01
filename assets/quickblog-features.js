@@ -2,6 +2,44 @@
   const root = new URL("../", document.currentScript.src);
   const nav = document.querySelector(".quickblog-navigation");
   if (!nav) return;
+  document.querySelectorAll(".qb-gallery-photo img").forEach(img => {
+    const sizeRow = () => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const ratio = img.naturalWidth / img.naturalHeight;
+      img.parentElement.style.setProperty("--qb-photo-ratio", ratio);
+    };
+    if (img.complete) sizeRow();
+    else img.addEventListener("load", sizeRow, {once: true});
+  });
+  const galleryLinks = [...document.querySelectorAll("[data-qb-lightbox]")];
+  if (galleryLinks.length) {
+    const box = document.createElement("dialog");
+    box.className = "qb-lightbox";
+    box.setAttribute("aria-label", "Visionneuse de photos");
+    box.innerHTML = '<div class="qb-lightbox-controls"><button type="button" data-prev>Précédente</button><button type="button" data-next>Suivante</button><button type="button" data-close>Fermer</button></div><img alt=""><p aria-live="polite"></p>';
+    document.body.append(box);
+    const image = box.querySelector("img"), caption = box.querySelector("p");
+    let current = 0, opener;
+    const show = index => {
+      current = (index + galleryLinks.length) % galleryLinks.length;
+      const link = galleryLinks[current], alt = link.querySelector("img")?.alt || "";
+      image.src = link.href; image.alt = alt;
+      caption.textContent = alt + " · " + (current + 1) + " / " + galleryLinks.length;
+    };
+    galleryLinks.forEach((link, index) => link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault(); opener = link; show(index); box.showModal();
+    }));
+    box.querySelector("[data-prev]").addEventListener("click", () => show(current - 1));
+    box.querySelector("[data-next]").addEventListener("click", () => show(current + 1));
+    box.querySelector("[data-close]").addEventListener("click", () => box.close());
+    box.addEventListener("keydown", event => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault(); show(current + (event.key === "ArrowRight" ? 1 : -1));
+      }
+    });
+    box.addEventListener("close", () => { image.removeAttribute("src"); opener?.focus(); });
+  }
   const toggle = nav.querySelector(".menu-toggle");
   if (toggle && nav.querySelector(".nav-menu")) {
     nav.dataset.qbMenuReady = "";

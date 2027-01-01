@@ -56,6 +56,7 @@
     "        run: |\n"
     "          sudo apt-get update\n"
     "          sudo apt-get install -y emacs-nox git\n"
+    "          if [ -d gallery ]; then sudo apt-get install -y imagemagick; fi\n"
     "          mkdir -p \"$RUNNER_TEMP/quickblog-deps\"\n"
     "          git clone --depth 1 \"https://github.com/$QUICKBLOG_REPO.git\" \"$RUNNER_TEMP/quickblog-deps/quickblog\"\n"
     "          git clone --depth 1 \"https://github.com/$THTML_REPO.git\" \"$RUNNER_TEMP/quickblog-deps/org-thtml\"\n"
@@ -92,7 +93,10 @@
     '(org-quickblog-theme org-quickblog-title org-quickblog-description
       org-quickblog-author org-quickblog-navigation
       org-quickblog-recent-posts-limit org-quickblog-generate-indexes
-      org-quickblog-edit-url org-quickblog-mathjax-url org-quickblog-giscus)
+      org-quickblog-edit-url org-quickblog-mathjax-url org-quickblog-giscus
+      org-quickblog-gallery-enabled org-quickblog-gallery-thumbnail-width
+      org-quickblog-gallery-cover-width org-quickblog-gallery-image-max-width
+      org-quickblog-gallery-quality org-quickblog-gallery-lightbox)
     "\n")
    "\n  (org-quickblog-build t))\n"))
 

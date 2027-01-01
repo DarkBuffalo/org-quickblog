@@ -4,6 +4,37 @@
 (require 'cl-lib)
 (require 'org-quickblog)
 
+(ert-deftest org-quickblog-test-gallery-build ()
+  (skip-unless (and (executable-find "magick") (require 'org-thtml nil t)))
+  (org-quickblog-test--with-blog
+    (let* ((org-publish-project-alist nil)
+           (org-publish-timestamp-directory
+            (expand-file-name ".timestamps/" org-quickblog-base-directory))
+           (album (expand-file-name "gallery/nature/" org-quickblog-base-directory))
+           (source (expand-file-name "photo.png" album))
+           (output (expand-file-name "gallery/" org-quickblog-publish-directory)))
+      (make-directory album t)
+      (should (zerop (call-process "magick" nil nil nil "-size" "32x16" "xc:red"
+                                   "-set" "comment" "private" source)))
+      (with-temp-file (expand-file-name "index.org" album) (insert "#+TITLE: Nature\n"))
+      (with-temp-file (expand-file-name "index.org" org-quickblog-base-directory)
+        (insert "#+TITLE: Home\nHello\n"))
+      (org-quickblog-build t)
+      (should (file-regular-p (expand-file-name "index.html" output)))
+      (should (file-regular-p (expand-file-name "nature/index.html" output)))
+      (should-not (file-exists-p (expand-file-name "nature/photo.png" output)))
+      (let ((images (directory-files (expand-file-name "_media" output) t "\\.jpg$")))
+        (should images)
+        (dolist (image images)
+          (with-temp-buffer
+            (should (zerop (call-process "magick" nil t nil "identify" "-quiet" "-format" "%[comment]" image)))
+            (should (equal (buffer-string) "")))))
+      (org-quickblog-build)
+      (delete-file source)
+      (org-quickblog-build)
+      (should-not (file-exists-p (expand-file-name "index.html" output)))
+      (should-not (directory-files (expand-file-name "_media" output) nil "\\.jpg$")))))
+
 (ert-deftest org-quickblog-test-papermod-search-page ()
   (let ((themes (expand-file-name "../quickblog-themes" org-quickblog--package-directory)))
     (skip-unless (and (require 'org-thtml nil t)

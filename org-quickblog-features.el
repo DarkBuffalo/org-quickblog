@@ -45,7 +45,16 @@ Optional keys are :theme and :lang."
                  (insert-file-contents file)
                  (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
                '("4633cacf4659631ba8cf46f2e5f10b63a56bbd947da39210b53ebcb68e7f292c"
+                 "cdd843636d72b76bb8c33841a1ab336171fa2b9c6765948229b5383c82821325"
                  "8e1207ac1213f706da6953aabeeb422e42a0d5cf4c5c130f1766379ea5fcee7d"))))
+
+(defun org-quickblog--legacy-stylesheet-p (file)
+  "Return non-nil for the unmodified stylesheet preceding gallery support."
+  (and (file-regular-p file) (not (file-symlink-p file))
+       (equal "fbdc29881220eb5136301860c2f3078c954a484f309d8485b4796b5b447af5e3"
+              (with-temp-buffer
+                (insert-file-contents file)
+                (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix))))))
 
 (defun org-quickblog--install-feature-assets ()
   "Copy bundled assets without overwriting blog customizations."
@@ -65,10 +74,20 @@ Optional keys are :theme and :lang."
            (signal 'file-error
                    (list "Cannot install Quickblog asset; check destination permissions"
                          target (error-message-string err))))))
-      (when (and (equal (car asset) "quickblog-features.js")
-                 (org-quickblog--legacy-runtime-p target))
+      (when (or (and (equal (car asset) "quickblog-features.js")
+                     (org-quickblog--legacy-runtime-p target))
+                (and (equal (car asset) "quickblog-features.css")
+                     (org-quickblog--legacy-stylesheet-p target)))
         (let ((coding-system-for-write 'utf-8-unix))
           (with-temp-file target (insert content)))))))
+
+(defun org-quickblog--navigation-items ()
+  "Return navigation links, including the gallery when present."
+  (if (and (bound-and-true-p org-quickblog--gallery-active)
+           (not (cl-find "gallery/index.html" org-quickblog-navigation
+                         :key #'cdr :test #'equal)))
+      (append org-quickblog-navigation '(("Galerie" . "gallery/index.html")))
+    org-quickblog-navigation))
 
 (defun org-quickblog-template-navigation (root)
   "Return navigation items as plists for an org-thtml template.
@@ -85,7 +104,7 @@ ROOT is the relative path from the current page to the site root."
                    (if (or (string-match-p "\\`[[:alpha:]][[:alnum:]+.-]*:" url)
                            (string-prefix-p "#" url) (string-prefix-p "/" url))
                        url (concat root url))))))
-   org-quickblog-navigation))
+   (org-quickblog--navigation-items)))
 
 (defun org-quickblog--navigation-html (root)
   "Render a navigation template relative to ROOT."
@@ -121,7 +140,7 @@ ROOT is the relative path from the current page to the site root."
                                     (string-prefix-p "#" url) (string-prefix-p "/" url))
                                 url (concat root url))))
                (cons "label" (org-quickblog--escape (car item)))))))
-    org-quickblog-navigation " "))
+    (org-quickblog--navigation-items) " "))
     (cons "search" "<button type=\"button\" data-qb-search>Recherche</button>")
     (cons "theme" (concat "<label>Thème <select data-qb-theme><option value=\"system\">Système</option>"
                           "<option value=\"light\">Clair</option><option value=\"dark\">Sombre</option></select></label>")))))

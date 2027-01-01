@@ -14,6 +14,7 @@ preview them locally, and publish your site using FTP or GitHub Pages.
 - FTP/FTPS deployment and GitHub Pages workflows
 - Optional giscus comments and MathJax
 - Downloadable Org sources for published posts
+- Photo albums with optimized, metadata-free images
 - Multiple blog configurations
 
 
@@ -143,6 +144,41 @@ Add =#+GISCUS: no= to a post to disable its comments.
 
 Published posts include a downloadable copy of their Org source. Check for
 private notes before publishing.
+
+* Photo gallery
+
+Install ImageMagick and make sure =magick= is on your PATH. On Unix,
+ImageMagick's =convert= is also supported.
+
+Create one directory per album.
+
+#+begin_example
+gallery/
+  nature/
+    index.org
+    feature.jpg
+    forest.jpg
+    mountain.png
+#+end_example
+
+The optional =index.org= can contain:
+
+#+begin_src org
+#+title: Nature
+#+description: Forests and mountains.
+#+end_src
+
+=feature.jpg= is the cover. Without it, the first image is used. Add
+=#+draft: t= to the album's =index.org= to hide the album.
+Run =M-x org-quickblog-build= to generate the gallery. The navigation link
+appears when there is a public album.
+
+Quickblog creates JPEG copies with corrected orientation and removes metadata.
+Originals stay in the source directory. The default maximum dimensions are
+480 px for thumbnails, 800 px for covers, and 1920 px for the lightbox.
+Configure these with =org-quickblog-gallery-thumbnail-width=,
+=org-quickblog-gallery-cover-width= and =org-quickblog-gallery-image-max-width=.
+Set =org-quickblog-gallery-enabled= to nil to disable the gallery.
 
 * Project
 - [X] comments (https://giscus.app/fr)

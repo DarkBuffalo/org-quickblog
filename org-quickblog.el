@@ -32,6 +32,7 @@
 (require 'org-quickblog-templates)
 (require 'org-quickblog-indexes)
 (require 'org-quickblog-features)
+(require 'org-quickblog-gallery)
 
 
 
@@ -337,7 +338,7 @@ Signals a user error if something is misconfigured."
          (base (file-name-as-directory (expand-file-name org-quickblog-base-directory)))
          (relative (and theme-parent (file-in-directory-p theme-parent base)
                         (file-relative-name theme-parent base))))
-    (concat "\\(?:posts\\|drafts\\|templates\\|themes\\|www"
+    (concat "\\(?:posts\\|drafts\\|templates\\|themes\\|www\\|gallery"
             (if (and relative (not (equal relative "./")))
                 (concat "\\|" (regexp-quote (directory-file-name relative))) "")
             "\\)/")))
@@ -803,11 +804,11 @@ N'hésitez pas à me contacter si vous avez des questions !
     (secure-hash
      'sha256
      (prin1-to-string
-      (list org-quickblog-version "explicit-navigation-includes" "org-source-downloads" "papermod-search" org-quickblog-url org-quickblog-title
+      (list org-quickblog-version "explicit-navigation-includes" "org-source-downloads" "papermod-search" "gallery-v1" org-quickblog-url org-quickblog-title
             org-quickblog-description org-quickblog-author org-quickblog-email
             org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
             org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
-            org-quickblog-giscus
+            org-quickblog-giscus org-quickblog--gallery-active
             (org-quickblog--directory-signature templates)
             (org-quickblog--directory-signature (org-quickblog--theme-directory)))))))
 
@@ -837,7 +838,8 @@ N'hésitez pas à me contacter si vous avez des questions !
                     relative)
                    (string-match-p
                     (rx string-start "sources/posts/" (+ nonl) ".org" string-end)
-                    relative))
+                    relative)
+                   (org-quickblog--gallery-media-p relative))
                (not (member relative current)))
       (let ((file (expand-file-name relative org-quickblog-publish-directory)))
         (when (and (file-regular-p file) (not (file-symlink-p file))
@@ -951,6 +953,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
          (org-quickblog--archive-output "archives.html")
          (org-quickblog--feed-output "feed.xml")
          (org-quickblog--output-aliases nil)
+         (org-quickblog--gallery-active (org-quickblog--gallery-present-p))
          (signature (org-quickblog--build-signature))
          (recent-signature
           (secure-hash
@@ -961,7 +964,11 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
                      (assoc "org-quickblog-posts" org-publish-project-alist))))))
          (html-outputs (org-quickblog--html-outputs))
          (indexes (when org-quickblog-generate-indexes (org-quickblog--generated-indexes)))
+         (gallery (org-quickblog--gallery-plan))
          (features (org-quickblog--feature-outputs))
+         (_gallery-check (org-quickblog--gallery-check (alist-get 'outputs manifest)
+                                                       (mapcar #'car (car gallery))))
+         (_gallery-pages (setq features (append features (car gallery))))
          (_resolved (org-quickblog--resolve-generated-outputs
                      (append indexes features (list (cons "build-version.txt" nil)))
                      html-outputs manifest))
@@ -971,7 +978,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
          (index-names (mapcar #'car indexes))
          (feature-names (append (mapcar #'car features)
                                 (list (org-quickblog--output-name "build-version.txt"))))
-         (outputs (append html-outputs index-names feature-names))
+         (outputs (append html-outputs index-names feature-names (mapcar #'car (cdr gallery))))
          (rebuild (or force
                       (not (equal signature (alist-get 'signature manifest)))
                       (cl-some (lambda (file)
@@ -993,6 +1000,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
       (let ((org-publish-use-timestamps-flag nil))
         (org-publish-file (expand-file-name "index.org" org-quickblog-base-directory)
                           (assoc "org-quickblog-index" org-publish-project-alist) t)))
+    (org-quickblog--gallery-write-media (cdr gallery) (alist-get 'outputs manifest))
     (org-quickblog--write-indexes indexes)
     (org-quickblog--write-indexes features)
     (org-quickblog--enrich-pages (append html-outputs index-names feature-names))
