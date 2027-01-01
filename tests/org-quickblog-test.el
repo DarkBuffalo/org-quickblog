@@ -398,6 +398,13 @@
                    (org-quickblog-test--export-with-navigation original args))))
         (org-quickblog-build)
         (should (file-exists-p output))
+        (let ((source (expand-file-name "sources/posts/test.org" org-quickblog-publish-directory))
+              (metadata (org-quickblog-post-metadata post nil)))
+          (should (file-regular-p source))
+          (should (equal (with-temp-buffer (insert-file-contents source) (buffer-string))
+                         (with-temp-buffer (insert-file-contents post) (buffer-string))))
+          (should (string-match-p "../sources/posts/test.org" metadata))
+          (should (string-match-p "download" metadata)))
         (setq version (with-temp-buffer
                         (insert-file-contents
                          (expand-file-name "build-version.txt" org-quickblog-publish-directory))
@@ -438,6 +445,8 @@
           (should (file-exists-p output)))
         (org-quickblog-build)
         (should-not (file-exists-p output))
+        (should-not (file-exists-p
+                     (expand-file-name "sources/posts/test.org" org-quickblog-publish-directory)))
         (should (file-exists-p unmanaged))))))
 
 (ert-deftest org-quickblog-test-ui-filters-and-draft-status ()

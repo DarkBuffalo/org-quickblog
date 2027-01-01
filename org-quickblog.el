@@ -542,7 +542,8 @@ Signals a user error if something is misconfigured."
            (concat " · " (org-quickblog--escape author)))
          (when edit
            (format " | <a class=\"post-edit\" href=\"%s\">Suggérer une modification</a>"
-                   (org-quickblog--escape edit))))))))
+                   (org-quickblog--escape edit)))
+         (org-quickblog--source-link file))))))
 
 (defun org-quickblog-publish-to-html (plist filename pub-dir)
   "Fonction de publication qui évite le bug deleted buffer."
@@ -802,7 +803,7 @@ N'hésitez pas à me contacter si vous avez des questions !
     (secure-hash
      'sha256
      (prin1-to-string
-      (list org-quickblog-version "explicit-navigation-includes" org-quickblog-url org-quickblog-title
+      (list org-quickblog-version "explicit-navigation-includes" "org-source-downloads" org-quickblog-url org-quickblog-title
             org-quickblog-description org-quickblog-author org-quickblog-email
             org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
             org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
@@ -833,6 +834,9 @@ N'hésitez pas à me contacter si vous avez des questions !
                    (string-match-p
                     (rx string-start "cards/" (optional "quickblog-") (+ (in "0-9a-f"))
                         (optional "-" (+ digit)) ".svg" string-end)
+                    relative)
+                   (string-match-p
+                    (rx string-start "sources/posts/" (+ nonl) ".org" string-end)
                     relative))
                (not (member relative current)))
       (let ((file (expand-file-name relative org-quickblog-publish-directory)))

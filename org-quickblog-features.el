@@ -131,6 +131,25 @@ ROOT is the relative path from the current page to the site root."
                                           (file-relative-name file org-quickblog-base-directory))
                               0 16) ".svg"))
 
+(defun org-quickblog--source-name (file)
+  "Return the public Org source path for published post FILE."
+  (concat "sources/posts/" (file-relative-name file (org-quickblog--posts-directory))))
+
+(defun org-quickblog--source-link (file)
+  "Return a download link to FILE relative to its published article."
+  (when (and (file-regular-p file)
+             (file-in-directory-p file (org-quickblog--posts-directory)))
+    (let* ((relative (file-relative-name file (org-quickblog--posts-directory)))
+           (page (expand-file-name (concat (file-name-sans-extension relative) ".html")
+                                   (expand-file-name "posts" org-quickblog-publish-directory)))
+           (name (org-quickblog--source-name file))
+           (source (expand-file-name (or (cdr (assoc name org-quickblog--output-aliases)) name)
+                                     org-quickblog-publish-directory))
+           (url (file-relative-name source (file-name-directory page))))
+      (format "<a class=\"post-source\" style=\"float: right; margin-left: 1em\" href=\"%s\" download>Source Org</a>"
+              (org-quickblog--escape
+               (mapconcat #'url-hexify-string (split-string url "/") "/"))))))
+
 (defun org-quickblog--feature-outputs ()
   "Return search index and social cards for published posts."
   (let* ((project (assoc "org-quickblog-posts" org-publish-project-alist))
@@ -141,6 +160,11 @@ ROOT is the relative path from the current page to the site root."
         (unless (plist-get post :draft)
           (let ((title (or (plist-get post :title) (file-name-base file)))
                 (card (org-quickblog--card-name file)))
+            (push (cons (org-quickblog--source-name file)
+                        (with-temp-buffer
+                          (insert-file-contents file)
+                          (buffer-string)))
+                  cards)
             (push (list (cons 'title title) (cons 'url (org-quickblog--post-url-path file))
                         (cons 'tags (mapconcat #'identity (plist-get post :tags) " "))) entries)
             (push
