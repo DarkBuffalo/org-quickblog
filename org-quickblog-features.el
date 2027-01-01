@@ -5,6 +5,39 @@
 (require 'subr-x)
 (require 'org-quickblog-assets)
 
+(defcustom org-quickblog-giscus nil
+  "Giscus configuration plist, or nil to disable comments.
+Required keys are :repo, :repo-id, :category and :category-id.
+Optional keys are :theme and :lang."
+  :type '(choice (const :tag "Désactivé" nil) sexp) :group 'org-quickblog)
+
+(defun org-quickblog--giscus-html ()
+  "Return the Giscus embed for the current configuration."
+  (when org-quickblog-giscus
+    (dolist (key '(:repo :repo-id :category :category-id))
+      (unless (and (stringp (plist-get org-quickblog-giscus key))
+                   (not (string-empty-p (plist-get org-quickblog-giscus key))))
+        (user-error "Configuration giscus incomplète : %s" key)))
+    (let ((attributes
+           (list (cons "repo" (plist-get org-quickblog-giscus :repo))
+                 (cons "repo-id" (plist-get org-quickblog-giscus :repo-id))
+                 (cons "category" (plist-get org-quickblog-giscus :category))
+                 (cons "category-id" (plist-get org-quickblog-giscus :category-id))
+                 (cons "mapping" "pathname")
+                 (cons "strict" "1")
+                 (cons "reactions-enabled" "1")
+                 (cons "emit-metadata" "0")
+                 (cons "input-position" "bottom")
+                 (cons "theme" (or (plist-get org-quickblog-giscus :theme) "preferred_color_scheme"))
+                 (cons "lang" (or (plist-get org-quickblog-giscus :lang) "fr")))))
+      (concat "<!-- qb-giscus-start -->\n<section class=\"quickblog-comments\" aria-label=\"Commentaires\">\n"
+              "<script src=\"https://giscus.app/client.js\"\n"
+              (mapconcat (lambda (attribute)
+                           (format "  data-%s=\"%s\"" (car attribute)
+                                   (org-quickblog--escape (cdr attribute))))
+                         attributes "\n")
+              "\n  crossorigin=\"anonymous\" async></script>\n</section>\n<!-- qb-giscus-end -->\n"))))
+
 (defun org-quickblog--legacy-runtime-p (file)
   "Return non-nil if FILE is the previously bundled, unmodified runtime."
   (and (file-regular-p file) (not (file-symlink-p file))
@@ -141,6 +174,23 @@ ROOT is the relative path from the current page to the site root."
                 (org-quickblog--escape org-quickblog-mathjax-url))
       "")))
 
+(defun org-quickblog--insert-giscus (html)
+  "Insert comments after the article content and before the footer in HTML."
+  (let* ((case-fold-search t)
+         (footer (string-match "<footer\\(?:[[:space:]>]\\)" html))
+         (limit (or footer (string-match "</body[[:space:]]*>" html)))
+         (position 0)
+         article-end)
+    (while (and (string-match "</article[[:space:]]*>" html position)
+                (or (null limit) (< (match-beginning 0) limit)))
+      (setq article-end (match-beginning 0)
+            position (match-end 0)))
+    (let ((insertion (or article-end limit)))
+      (unless insertion
+        (error "Impossible de trouver la fin de l'article pour giscus"))
+      (concat (substring html 0 insertion) (org-quickblog--giscus-html)
+              (substring html insertion)))))
+
 (defun org-quickblog--enrich-page (relative source)
   "Add site features and metadata to RELATIVE output generated from SOURCE."
   (let ((file (expand-file-name relative org-quickblog-publish-directory)))
@@ -151,6 +201,8 @@ ROOT is the relative path from the current page to the site root."
              (root (file-relative-name org-quickblog-publish-directory
                                        (file-name-directory file)))
              (root (if (equal root "./") "" (file-name-as-directory root)))
+             (html (org-quickblog--replace-block
+                    html "<!-- qb-giscus-start -->" "<!-- qb-giscus-end -->\n" ""))
              (post (and source (org-quickblog--parse-post source)))
              (title (or (plist-get post :title) org-quickblog-title))
              (description (or (plist-get post :description) org-quickblog-description))
@@ -170,6 +222,10 @@ ROOT is the relative path from the current page to the site root."
                            (if card (concat "<meta property=\"og:image\" content=\""
                                             (org-quickblog--escape (concat base card)) "\">\n") "")
                            "<!-- qb-head-end -->\n")))
+        (when (and org-quickblog-giscus source
+                   (file-in-directory-p source (org-quickblog--posts-directory))
+                   (not (equal (plist-get post :giscus) "no")))
+          (setq html (org-quickblog--insert-giscus html)))
         (when (string-match-p "</head>" html)
           (setq html (replace-regexp-in-string "</head>" (concat head "</head>") html t t)))
         (unless (equal html original)

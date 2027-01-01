@@ -36,6 +36,44 @@ Installez d'abord [[https://github.com/juanjosegarciaripoll/org-thtml][org-thtml
 
 #+end_src
 
+* Déploiement FTP
+Installez =curl=. La prévisualisation et la construction restent locales.
+Configurez le répertoire distant, par exemple
+
+#+begin_src emacs-lisp
+(setq org-quickblog-ftp-url "ftp://example.org/public_html/")
+#+end_src
+
+Lancez =M-x org-quickblog-publish= ou la touche =P= du menu Transient.
+La commande génère le site puis lance le transfert FTP.
+La commande demande les identifiants et une confirmation. Elle envoie les
+fichiers du répertoire publié et écrase les fichiers distants de même nom.
+Elle ne supprime aucun fichier distant. TLS est requis par défaut.
+Pour un serveur ancien sans TLS, =org-quickblog-ftp-allow-plaintext= peut
+être activé explicitement. Les identifiants seraient alors transmis en clair.
+
+* Commentaires giscus
+Activez GitHub Discussions sur le dépôt de discussion et installez
+l'application giscus. Sur [[https://giscus.app/fr][giscus.app]], récupérez les
+identifiants du dépôt et de la catégorie, puis configurez Quickblog
+
+#+begin_src emacs-lisp
+(setq org-quickblog-giscus
+      '(:repo "proprietaire/depot"
+        :repo-id "ID_DU_DEPOT"
+        :category "Announcements"
+        :category-id "ID_DE_LA_CATEGORIE"
+        :lang "fr"
+        :theme "preferred_color_scheme"))
+#+end_src
+
+Après publication, les articles affichent les discussions associées à leur
+chemin URL. Pour désactiver les commentaires sur un article, ajoutez
+=#+GISCUS: no= dans son fichier Org. Pour tout désactiver, utilisez
+=(setq org-quickblog-giscus nil)=. Les lecteurs se connectent à GitHub pour
+commenter. Régénérez le workflow GitHub si vous utilisez cette publication
+et souhaitez y transmettre les nouveaux réglages.
+
 * GitHub Pages et intégration continue
 Dans le blog actif, lancez =M-x org-quickblog-create-github-workflow=.
 La commande crée =.github/workflows/publish.yml= et =.github/build.el=.
@@ -86,10 +124,14 @@ Le serveur de prévisualisation est arrêté lors du changement de blog.
 
 * Publication
 Utilisez =M-x org-quickblog-init= pour créer les fichiers de départ, puis
-=M-x org-quickblog-publish= pour générer le site. Les publications suivantes
+=M-x org-quickblog-build= pour générer le site localement. Les constructions suivantes
 réutilisent les horodatages d’Org pour les fichiers inchangés. Un changement
 de template ou de configuration du blog déclenche une reconstruction complète.
-Utilisez un préfixe (=C-u M-x org-quickblog-publish=) pour la forcer.
+Utilisez un préfixe (=C-u M-x org-quickblog-build=) pour la forcer.
+La touche =p= lance la prévisualisation locale avec actualisation automatique.
+La touche =b= construit le site localement. Aucun de ces parcours ne transfère
+de fichiers vers le serveur FTP. La commande =org-quickblog-publish= génère
+le site puis le déploie sur le serveur FTP configuré.
 
 Quickblog conserve un manifeste =.quickblog-manifest.json= dans le répertoire
 de publication. Après une publication réussie, les pages HTML enregistrées

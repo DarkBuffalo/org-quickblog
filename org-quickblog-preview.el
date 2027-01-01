@@ -70,7 +70,7 @@
   "Build the site and start a local simple-httpd server."
   (interactive)
   (org-quickblog--require-httpd)
-  (org-quickblog-publish)
+  (org-quickblog-build)
   (setq httpd-root org-quickblog-publish-directory
         httpd-port org-quickblog-preview-port
         httpd-host org-quickblog-preview-host)
@@ -150,7 +150,7 @@
       (setq org-quickblog--source-snapshot snapshot)
       (condition-case err
           (progn
-            (org-quickblog-publish)
+            (org-quickblog-build)
             (setq org-quickblog--last-build-time (float-time))
             (message "Blog rebuilt due to source changes"))
         (error (message "Quickblog preview: %s" (error-message-string err)))))))
@@ -174,7 +174,7 @@
       (user-error "Article introuvable : %s" path))
     (when (plist-get (org-quickblog--parse-post path) :draft)
       (user-error "Drafts are excluded from publication"))
-    (org-quickblog-publish)
+    (org-quickblog-build)
     (let* ((relative (concat (file-name-sans-extension
                               (file-relative-name path posts-dir)) ".html"))
            (output (expand-file-name relative
@@ -195,7 +195,7 @@
   (unless (org-quickblog--in-blog-post-p)
     (user-error "Not in a blog post"))
   (save-buffer)
-  (org-quickblog-publish)
+  (org-quickblog-build)
   (browse-url-of-file
    (expand-file-name (concat (file-name-base (buffer-file-name)) ".html")
                      (expand-file-name "posts" org-quickblog-publish-directory))))

@@ -166,6 +166,9 @@ Supported settings are listed in `org-quickblog--blog-settings'."
     (navigation . org-quickblog-navigation)
     (recent-posts-limit . org-quickblog-recent-posts-limit)
     (theme . org-quickblog-theme)
+    (giscus . org-quickblog-giscus)
+    (ftp-url . org-quickblog-ftp-url)
+    (ftp-allow-plaintext . org-quickblog-ftp-allow-plaintext)
     (themes-directory . org-quickblog-themes-directory))
   "Map blog configuration keys to their variables.")
 
@@ -218,7 +221,12 @@ Supported settings are listed in `org-quickblog--blog-settings'."
                            (and (eq (car setting) 'recent-posts-limit)
                                 (or (null (cdr setting))
                                     (and (integerp (cdr setting)) (>= (cdr setting) 0))))
-                           (and (not (memq (car setting) '(navigation theme recent-posts-limit))) (stringp (cdr setting)))
+                           (and (eq (car setting) 'giscus)
+                                (or (null (cdr setting)) (listp (cdr setting))))
+                           (and (eq (car setting) 'ftp-allow-plaintext)
+                                (memq (cdr setting) '(nil t)))
+                           (and (not (memq (car setting) '(navigation theme recent-posts-limit giscus ftp-allow-plaintext))) (stringp (cdr setting)))
+                           (and (eq (car setting) 'ftp-url) (null (cdr setting)))
                            (and (eq (car setting) 'themes-directory) (null (cdr setting)))
                            (and (null (cdr setting))
                                 (memq (car setting) '(email github-url mastodon-url)))))
@@ -740,13 +748,15 @@ N'hésitez pas à me contacter si vous avez des questions !
           (description (org-collect-keywords '("DESCRIPTION")))
           (draft (org-collect-keywords '("DRAFT")))
           (tags  (org-collect-keywords '("TAGS")))
-          (keywords (org-collect-keywords '("KEYWORDS"))))
+          (keywords (org-collect-keywords '("KEYWORDS")))
+          (giscus (org-collect-keywords '("GISCUS"))))
       (list
        :file file
        :title (cadr (assoc "TITLE" title))
        :date  (cadr (assoc "DATE" date))
        :description (cadr (assoc "DESCRIPTION" description))
        :draft (string= (downcase (or (cadr (assoc "DRAFT" draft)) "")) "t")
+       :giscus (downcase (or (cadr (assoc "GISCUS" giscus)) ""))
        :tags  (if-let* ((tval (cadr (assoc "TAGS" tags))))
                   (split-string tval "[: ,\t]+" t)
                 (when-let* ((value (cadr (assoc "KEYWORDS" keywords))))
@@ -796,6 +806,7 @@ N'hésitez pas à me contacter si vous avez des questions !
             org-quickblog-description org-quickblog-author org-quickblog-email
             org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
             org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
+            org-quickblog-giscus
             (org-quickblog--directory-signature templates)
             (org-quickblog--directory-signature (org-quickblog--theme-directory)))))))
 
@@ -925,7 +936,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
                                       (cdr entry)))))))))
   indexes)
 
-(defun org-quickblog-publish (&optional force)
+(defun org-quickblog-build (&optional force)
   "Build the site incrementally.  With prefix FORCE, rebuild all files."
   (interactive "P")
   (org-quickblog-initialize)
@@ -989,11 +1000,22 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
       (error "Quickblog: some expected HTML files were not generated"))
     (org-quickblog--remove-obsolete (alist-get 'outputs manifest) outputs)
     (org-quickblog--write-manifest manifest-file signature outputs recent-signature))
-  (message "Blog publié dans %s" org-quickblog-publish-directory))
+  (message "Blog généré localement dans %s" org-quickblog-publish-directory))
+
+;;;###autoload
+(defun org-quickblog-publish (&optional force)
+  "Build the site and deploy it to the configured FTP server.
+With prefix FORCE, rebuild all local files first."
+  (interactive "P")
+  (org-quickblog--ensure-blog)
+  (unless org-quickblog-ftp-url
+    (user-error "Configurez org-quickblog-ftp-url avant de publier"))
+  (org-quickblog-build force)
+  (org-quickblog-deploy-ftp))
 
 ;;;###autoload
 (defun org-quickblog-publish-site ()
-  "Publish the entire Org-Quickblog site."
+  "Publish the entire Org-Quickblog site to the remote server."
   (interactive)
   (org-quickblog-publish))
 
@@ -1043,6 +1065,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
 (require 'org-quickblog-preview)
 (require 'org-quickblog-ui)
 (require 'org-quickblog-github)
+(require 'org-quickblog-deploy)
 
 
 ;;;###autoload

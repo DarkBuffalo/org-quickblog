@@ -4,6 +4,69 @@
 (require 'cl-lib)
 (require 'org-quickblog)
 
+(ert-deftest org-quickblog-test-publish-deploys-only-after-build ()
+  (let ((org-quickblog-ftp-url "ftp://example.org/public_html/") calls)
+    (cl-letf (((symbol-function 'org-quickblog--ensure-blog) #'ignore)
+              ((symbol-function 'org-quickblog-build)
+               (lambda (&optional force) (push (list 'build force) calls)))
+              ((symbol-function 'org-quickblog-deploy-ftp)
+               (lambda () (push 'ftp calls))))
+      (org-quickblog-publish t)
+      (should (equal (reverse calls) '((build t) ftp)))
+      (setq calls nil)
+      (cl-letf (((symbol-function 'org-quickblog-build)
+                 (lambda (&optional _) (error "Build failed"))))
+        (should-error (org-quickblog-publish))
+        (should-not calls)))))
+
+(ert-deftest org-quickblog-test-publish-requires-ftp ()
+  (let ((org-quickblog-ftp-url nil))
+    (cl-letf (((symbol-function 'org-quickblog--ensure-blog) #'ignore)
+              ((symbol-function 'org-quickblog-build)
+               (lambda (&optional _) (error "Unexpected build"))))
+      (should-error (org-quickblog-publish) :type 'user-error))))
+
+(ert-deftest org-quickblog-test-giscus ()
+  (org-quickblog-test--with-blog
+    (let* ((org-quickblog-giscus '(:repo "owner/blog" :repo-id "R_id"
+                                  :category "Announcements" :category-id "C_id"))
+           (source (expand-file-name "posts/test.org" org-quickblog-base-directory))
+           (output (expand-file-name "test.html" org-quickblog-publish-directory)))
+      (with-temp-file source (insert "#+TITLE: Test\n"))
+      (with-temp-file output
+        (insert "<html><head></head><body><article>Article"
+                "<div id=\"footnotes\">Notes</div></article>"
+                "<footer>Site</footer></body></html>"))
+      (org-quickblog--enrich-page "test.html" source)
+      (org-quickblog--enrich-page "test.html" source)
+      (with-temp-buffer
+        (insert-file-contents output)
+        (should (search-forward "id=\"footnotes\"" nil t))
+        (should (search-forward "qb-giscus-start" nil t))
+        (should (search-forward "data-repo=\"owner/blog\"" nil t))
+        (should (search-forward "</article>" nil t))
+        (should (search-forward "<footer>" nil t))
+        (goto-char (point-min))
+        (should (search-forward "qb-giscus-start" nil t))
+        (should-not (search-forward "qb-giscus-start" nil t)))
+      (with-temp-file source (insert "#+TITLE: Test\n#+GISCUS: no\n"))
+      (org-quickblog--enrich-page "test.html" source)
+      (with-temp-buffer
+        (insert-file-contents output)
+        (should-not (search-forward "qb-giscus-start" nil t))))))
+
+(ert-deftest org-quickblog-test-ftp-credentials-and-files ()
+  (should (equal (org-quickblog--curl-quote "a\"b\\c") "\"a\\\"b\\\\c\""))
+  (should-error (org-quickblog--curl-quote "a\nb") :type 'user-error)
+  (org-quickblog-test--with-blog
+    (with-temp-file (expand-file-name "index.html" org-quickblog-publish-directory)
+      (insert "site"))
+    (with-temp-file (expand-file-name ".quickblog-manifest.json" org-quickblog-publish-directory)
+      (insert "{}"))
+    (should (equal (mapcar #'file-name-nondirectory
+                           (org-quickblog--ftp-files org-quickblog-publish-directory))
+                   '("index.html")))))
+
 (defun org-quickblog-test--load-template (name)
   "Return a simple generated-page form for tests with a mocked exporter."
   (if (equal name "navigation.html")
@@ -97,7 +160,7 @@
         (should (search-forward "actions/deploy-pages@v4" nil t)))
       (with-temp-buffer
         (insert-file-contents script)
-        (should (search-forward "org-quickblog-publish t" nil t)))
+        (should (search-forward "org-quickblog-build t" nil t)))
       (should-error (org-quickblog-create-github-workflow) :type 'user-error)
       (should-error (org-quickblog--github-repository-value
                      "invalid;command" nil nil "") :type 'user-error))))
@@ -114,7 +177,7 @@
   (let ((org-quickblog--source-snapshot nil)
         (attempts 0))
     (cl-letf (((symbol-function 'org-quickblog--source-snapshot) (lambda () '(changed)))
-              ((symbol-function 'org-quickblog-publish)
+              ((symbol-function 'org-quickblog-build)
                (lambda () (cl-incf attempts) (error "Missing source"))))
       (org-quickblog--check-and-rebuild)
       (org-quickblog--check-and-rebuild)
@@ -178,7 +241,7 @@
       (copy-directory source target nil t t)
       (org-quickblog-create-templates)
       (org-quickblog-create-sample-content)
-      (org-quickblog-publish)
+      (org-quickblog-build)
       (should (file-regular-p (expand-file-name "css/minimal.css" org-quickblog-publish-directory)))
       (should (file-regular-p (expand-file-name "archives.html" org-quickblog-publish-directory)))
       (with-temp-buffer
@@ -284,7 +347,7 @@
       (with-temp-buffer
         (insert (propertize "Test" 'org-quickblog-file "test.org"))
         (goto-char (point-min))
-        (cl-letf (((symbol-function 'org-quickblog-publish)
+        (cl-letf (((symbol-function 'org-quickblog-build)
                    (lambda (&rest _)
                      (let ((dir (expand-file-name "posts" org-quickblog-publish-directory)))
                        (make-directory dir t)
@@ -333,7 +396,7 @@
                  (lambda (_backend &rest args)
                    (cl-incf exports)
                    (org-quickblog-test--export-with-navigation original args))))
-        (org-quickblog-publish)
+        (org-quickblog-build)
         (should (file-exists-p output))
         (setq version (with-temp-buffer
                         (insert-file-contents
@@ -346,7 +409,7 @@
           (should (file-exists-p (expand-file-name "search-index.json" org-quickblog-publish-directory))))
         (should (> exports 0))
         (setq exports 0)
-        (org-quickblog-publish)
+        (org-quickblog-build)
         (should (zerop exports))
         (let* ((second (with-temp-buffer (insert-file-contents output) (buffer-string)))
                (mismatch (cl-mismatch first-html second)))
@@ -366,14 +429,14 @@
           (should-not (search-forward "<!-- qb-head-start -->" nil t)))
         (with-temp-file (expand-file-name "templates/page.html" org-quickblog-base-directory)
           (insert "Changed template"))
-        (org-quickblog-publish)
+        (org-quickblog-build)
         (should (> exports 0))
         (delete-file post)
         (cl-letf (((symbol-function 'org-publish-project)
                    (lambda (&rest _) (error "Build failed"))))
-          (should-error (org-quickblog-publish))
+          (should-error (org-quickblog-build))
           (should (file-exists-p output)))
-        (org-quickblog-publish)
+        (org-quickblog-build)
         (should-not (file-exists-p output))
         (should (file-exists-p unmanaged))))))
 
@@ -586,8 +649,8 @@
                 ((symbol-function 'org-publish-org-to)
                  (lambda (_backend &rest args)
                    (org-quickblog-test--export-with-navigation original args))))
-        (org-quickblog-publish)
-        (org-quickblog-publish))
+        (org-quickblog-build)
+        (org-quickblog-build))
       (dolist (name (list "archives.html" "feed.xml" "search-index.json" "build-version.txt" card))
         (should (equal "Personal file"
                        (with-temp-buffer

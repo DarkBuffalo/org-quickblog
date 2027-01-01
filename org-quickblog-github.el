@@ -92,9 +92,9 @@
     '(org-quickblog-theme org-quickblog-title org-quickblog-description
       org-quickblog-author org-quickblog-navigation
       org-quickblog-recent-posts-limit org-quickblog-generate-indexes
-      org-quickblog-edit-url org-quickblog-mathjax-url)
+      org-quickblog-edit-url org-quickblog-mathjax-url org-quickblog-giscus)
     "\n")
-   "\n  (org-quickblog-publish t))\n"))
+   "\n  (org-quickblog-build t))\n"))
 
 ;;;###autoload
 (defun org-quickblog-create-github-workflow (&optional overwrite)

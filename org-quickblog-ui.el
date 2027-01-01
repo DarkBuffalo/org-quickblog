@@ -429,7 +429,7 @@
 (defun org-quickblog-build-only ()
   "Construit le blog sans publier."
   (interactive)
-  (org-quickblog-publish))
+  (org-quickblog-build))
 
 (defun org-quickblog-help ()
   "Affiche l'aide."
