@@ -4,6 +4,30 @@
 (require 'cl-lib)
 (require 'org-quickblog)
 
+(ert-deftest org-quickblog-test-papermod-search-page ()
+  (let ((themes (expand-file-name "../quickblog-themes" org-quickblog--package-directory)))
+    (skip-unless (and (require 'org-thtml nil t)
+                      (file-directory-p (expand-file-name "papermod/templates" themes))))
+    (org-quickblog-test--with-blog
+      (let ((org-quickblog-theme 'papermod)
+            (org-quickblog-themes-directory themes)
+            (org-publish-timestamp-directory
+             (expand-file-name ".timestamps/" org-quickblog-base-directory)))
+        (with-temp-file (expand-file-name "index.org" org-quickblog-base-directory)
+          (insert "#+TITLE: Home\nHello\n"))
+        (with-temp-file (expand-file-name "posts/test.org" org-quickblog-base-directory)
+          (insert "#+TITLE: Test\nHello\n"))
+        (org-quickblog-build t)
+        (with-temp-buffer
+          (insert-file-contents (expand-file-name "search.html" org-quickblog-publish-directory))
+          (should (search-forward "data-qb-search-page" nil t))
+          (goto-char (point-min))
+          (should (search-forward "quickblog-features.js" nil t)))
+        (with-temp-buffer
+          (insert-file-contents (expand-file-name "index.html" org-quickblog-publish-directory))
+          (should (search-forward "data-qb-theme-toggle" nil t))
+          (should (search-forward "search.html" nil t)))))))
+
 (ert-deftest org-quickblog-test-curl-unicode-path ()
   (let* ((dir (make-temp-file "quickblog-test-" t))
          (file (expand-file-name "écran.html" dir))

@@ -41,10 +41,11 @@ Optional keys are :theme and :lang."
 (defun org-quickblog--legacy-runtime-p (file)
   "Return non-nil if FILE is the previously bundled, unmodified runtime."
   (and (file-regular-p file) (not (file-symlink-p file))
-       (equal "4633cacf4659631ba8cf46f2e5f10b63a56bbd947da39210b53ebcb68e7f292c"
-              (with-temp-buffer
-                (insert-file-contents file)
-                (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix))))))
+       (member (with-temp-buffer
+                 (insert-file-contents file)
+                 (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
+               '("4633cacf4659631ba8cf46f2e5f10b63a56bbd947da39210b53ebcb68e7f292c"
+                 "8e1207ac1213f706da6953aabeeb422e42a0d5cf4c5c130f1766379ea5fcee7d"))))
 
 (defun org-quickblog--install-feature-assets ()
   "Copy bundled assets without overwriting blog customizations."
@@ -176,6 +177,17 @@ ROOT is the relative path from the current page to the site root."
                            (org-quickblog--escape org-quickblog-title)
                            (org-quickblog--escape (truncate-string-to-width title 42))))
              cards)))))
+    (when (eq org-quickblog-theme 'papermod)
+      (push
+       (cons "search.html"
+             (org-quickblog--index-page
+              "Recherche"
+              (concat "<section class=\"post-search\" data-qb-search-page>"
+                      "<label for=\"search-input\">Rechercher un article</label>"
+                      "<input id=\"search-input\" type=\"search\" autocomplete=\"off\">"
+                      "<ul data-qb-search-results aria-live=\"polite\"></ul></section>")
+              "" "page.html"))
+       cards))
     (cons (cons "search-index.json" (json-encode (vconcat (nreverse entries))))
           (nreverse cards))))
 

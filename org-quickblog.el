@@ -803,7 +803,7 @@ N'hésitez pas à me contacter si vous avez des questions !
     (secure-hash
      'sha256
      (prin1-to-string
-      (list org-quickblog-version "explicit-navigation-includes" "org-source-downloads" org-quickblog-url org-quickblog-title
+      (list org-quickblog-version "explicit-navigation-includes" "org-source-downloads" "papermod-search" org-quickblog-url org-quickblog-title
             org-quickblog-description org-quickblog-author org-quickblog-email
             org-quickblog-github-url org-quickblog-mastodon-url org-quickblog-edit-url
             org-quickblog-theme org-quickblog-navigation org-quickblog-recent-posts-limit
@@ -965,7 +965,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
          (_resolved (org-quickblog--resolve-generated-outputs
                      (append indexes features (list (cons "build-version.txt" nil)))
                      html-outputs manifest))
-         (_links (org-quickblog--rewrite-index-links indexes))
+         (_links (org-quickblog--rewrite-index-links (append indexes features)))
          (_navigation (setq org-quickblog--archive-output (org-quickblog--output-name "archives.html")
                             org-quickblog--feed-output (org-quickblog--output-name "feed.xml")))
          (index-names (mapcar #'car indexes))
@@ -995,7 +995,7 @@ Existing unmanaged files are left untouched.  Identical outputs can be adopted."
                           (assoc "org-quickblog-index" org-publish-project-alist) t)))
     (org-quickblog--write-indexes indexes)
     (org-quickblog--write-indexes features)
-    (org-quickblog--enrich-pages (append html-outputs index-names))
+    (org-quickblog--enrich-pages (append html-outputs index-names feature-names))
     (org-quickblog--write-build-version)
     ;; Never prune or replace the manifest after a failed or incomplete build.
     (unless (cl-every (lambda (file)
