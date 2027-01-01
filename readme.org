@@ -1,7 +1,7 @@
 #+title: org-quickblog
 #+author: DarkBuffalo
 
-#+HTML: <img src="assets/logo.png" align="right" width="150">
+#+HTML: <img src="assets/logo-quickblog-v2.png" align="right" width="150">
 
 
 
@@ -276,8 +276,8 @@ dans votre fichier d'initialisation.
 
 
 * Project
-- [ ] comments (https://giscus.app/fr)
-- [ ] export via FTP
+- [X] comments (https://giscus.app/fr)
+- [X] export via FTP
 - [X] Github integration
 - [X] template
 - [X] Preview (httpd)
@@ -287,7 +287,14 @@ dans votre fichier d'initialisation.
 
 #+BEGIN: github-commits :user DarkBuffalo :repo org-quickblog :n 5
 * Latest commits
-- [[https://github.com/DarkBuffalo/org-quickblog/commit/b3aec79][b3aec79]] - init
+
+#+BEGIN: github-commits :user "DarkBuffalo" :repo "org-quickblog" :n 5
+* Latest commits
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/0c7b80f][0c7b80f]] - feat: org-source-downloads
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/7050efa][7050efa]] - feat: FTP deploy
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/e840180][e840180]] - fix: Giscus Comments
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/d3cb0f5][d3cb0f5]] - feat: Github CI
+- [[https://github.com/DarkBuffalo/org-quickblog/commit/9fe9d4c][9fe9d4c]] - feat: Github deploy
 
 #+END:
 
